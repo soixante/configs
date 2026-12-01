@@ -17,13 +17,28 @@ export async function repoOf(cwd) {
   return repo;
 }
 
+// Hosts glab is logged in to (`glab auth status` prints each host on its own line).
+// Anything else (github.com…) is never asked.
+let glabHostsCache = null;
+export async function glabHosts() {
+  if (glabHostsCache && Date.now() - glabHostsCache.at < 600000) return glabHostsCache.hosts;
+  let hosts = null;
+  try {
+    const r = await exec("glab", ["auth", "status"], { timeout: 15000 });
+    const found = (r.stdout + "\n" + r.stderr).split("\n").map(l => l.trim()).filter(l => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(l));
+    if (found.length) hosts = new Set(found);
+  } catch {}
+  glabHostsCache = { at: Date.now(), hosts };
+  return hosts;
+}
+
 async function glab(host, path) {
   const r = await exec("glab", ["api", "--hostname", host, path], { timeout: 20000 });
   if (r.code !== 0) {
     const text = (r.stderr || r.stdout || "").trim();
     const err = new Error(/401|invalid_token|expired/i.test(text)
       ? `GitLab : jeton expiré — lance « glab auth login --hostname ${host} »`
-      : "GitLab indisponible : " + text.split("\n")[0].slice(0, 120));
+      : `GitLab (${host}) indisponible : ` + text.split("\n")[0].slice(0, 120));
     throw err;
   }
   return JSON.parse(r.stdout);

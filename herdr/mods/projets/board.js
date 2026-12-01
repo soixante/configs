@@ -11,7 +11,7 @@ import { parseStore, syncWithSpaces, allTags, tagColor, parseMrUrl, parseRemote,
 import { CATALOG, GITLAB, store, persist, mutate, storePath, notesPath, saveText, moveTab } from "./actions.js";
 import { conversationGroups } from "./conversations.js";
 import { taskTitle } from "./model.js";
-import { repoOf, myMergeRequests, branchMergeRequests, mergeRequest, failedJobs, notionToken, notionPage } from "./integrations.js";
+import { repoOf, glabHosts, myMergeRequests, branchMergeRequests, mergeRequest, failedJobs, notionToken, notionPage } from "./integrations.js";
 import { iconButton, statusMark, tagChip, sectionHeader, countBadge, subHeader, ICON, NOTION_COLORS } from "./ui.js";
 
 const FINISHED = "finished-v1";
@@ -143,6 +143,8 @@ async function refreshGitlab() {
     try { host = JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}").gitlab_host || host; } catch {}
     hosts.add(host);
   }
+  const loggedIn = await glabHosts();
+  if (loggedIn) for (const host of [...hosts]) if (!loggedIn.has(host)) hosts.delete(host);
   const mine = [];
   let error = null;
   for (const host of hosts) {
@@ -150,6 +152,7 @@ async function refreshGitlab() {
   }
   // A pushed branch may carry someone else's MR: look it up directly.
   for (const b of pushed) {
+    if (!hosts.has(b.host)) continue;
     if (error || mine.some(m => m.host === b.host && m.path === b.path && m.branch === b.branch)) continue;
     try { mine.push(...await branchMergeRequests(b.host, b.path, b.branch)); } catch {}
   }
@@ -300,7 +303,7 @@ async function applyEntry(entry) {
       p.tags = p.tags.filter(t => !tags.has(t));
     } else if (entry.action === "push") {
       const repo = parseRemote(entry.remote);
-      if (!repo || !value || GENERIC_BRANCHES.has(value)) return false;
+      if (!repo || !value || GENERIC_BRANCHES.has(value) || /(^|\.)github\.com$/i.test(repo.host)) return false;
       p.branches = (p.branches ?? []).filter(b => !(b.host === repo.host && b.path === repo.path && b.branch === value));
       p.branches.unshift({ ...repo, branch: value, at: Date.now() });
       p.branches = p.branches.slice(0, 20);
