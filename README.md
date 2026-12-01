@@ -28,3 +28,7 @@ p10k : https://gist.github.com/kevin-smets/8568070
 
  - [.p10k.zsh](.p10k.zsh)
 
+
+# Herdr — layout « projets »
+Layout orienté projets (agents, MR GitLab, ticket Notion, notes) pour [Herdr](https://herdr.dev).
+Installation : `cd herdr && ./install.sh` — voir [herdr/README.md](herdr/README.md).
