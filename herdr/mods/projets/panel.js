@@ -4,7 +4,7 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState, Textarea, TextareaState } from "gpui-base";
 import { agents, spaces, theme, run, openOverlay, checking, shared, readTextFile, notify, home } from "herdr";
 import { normalizeTag, parseMrUrl, isUrl, linkTitle, tagColor, mrRef, isGithubMr } from "./store.js";
-import { store, mutateProject, notesPath, saveText, openUrl, resumeArgv, CATALOG, GITLAB } from "./actions.js";
+import { store, mutateProject, notesPath, saveText, openUrl, resumeArgv, goToAgent, CATALOG, GITLAB } from "./actions.js";
 import { taskTitle } from "./model.js";
 import { PROVIDERS } from "./conversations.js";
 import { iconButton, statusMark, tagChip, subHeader, MR_COLORS, MR_LABELS, NOTION_COLORS, ICON } from "./ui.js";
@@ -125,7 +125,7 @@ function agentsBlock(v, p, space) {
       const provider = PROVIDERS[/claude/i.test(a.app ?? "") ? "claude" : /codex/i.test(a.app ?? "") ? "codex" : "other"];
       return itemRow("agent-" + a.address, { color: provider.color, mark: statusMark(a.status),
         title: taskTitle(a), detail: [provider.label, { working: "En cours", blocked: "À ton attention", done: "Terminée", idle: "Prête" }[a.status], "onglet " + a.tab_index].join(" · "),
-        onClick: () => run("agent.focus", { terminal: a.address }),
+        onClick: () => goToAgent(a.address),
         moveLabel: "Déplacer son onglet (avec ses terminaux, sans les couper) vers un autre projet",
         onMove: () => openOverlay({ mod: "projets", kind: "dialog", width: 680, height: 470,
           props: { role: "jump", mode: "move", tab: a.tab, label: taskTitle(a) } }) });

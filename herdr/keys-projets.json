@@ -2,7 +2,7 @@
   "layout:projets": {
     "cmd-g": "projets.jump",
     "cmd-shift-g": "projets.move",
-    "cmd-k": "solarized-console.attention-next",
+    "cmd-k": "projets.attention-next",
     "cmd-1": "projets.focus-projects",
     "cmd-i": "projets.panel",
     "cmd-'": "projets.jump",

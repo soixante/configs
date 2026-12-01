@@ -1,5 +1,5 @@
 // Store reads/writes shared by every copy (sidebar, panel, Cmd G dialog).
-import { shared, setShared, readTextFile, writeTextFile, appHome, checking, run, spaces, panes, hc, notify, exec } from "herdr";
+import { shared, setShared, readTextFile, writeTextFile, appHome, checking, run, spaces, panes, agents, hc, notify, exec } from "herdr";
 import { emptyStore } from "./store.js";
 
 export const KEY = "projets.data";
@@ -44,6 +44,20 @@ export function mutateProject(id, fn) {
     if (r === false) return false;
     p.updatedAt = Date.now();
   });
+}
+
+// Show an agent's terminal: its project (space), its tab, then its pane.
+// (agent.focus alone does not switch the space shown by this layout.)
+export function goToAgent(address) {
+  const agent = agents().find(a => a.address === address);
+  const pane = panes().find(p => p.terminal === address);
+  const tab = agent?.tab ?? pane?.tab;
+  const space = agent?.space ?? spaces().find(s => s.tabs.some(t => t.id === tab))?.id;
+  if (!space || !tab) return false;
+  run("space.select", { id: space });
+  run("tab.select", { id: tab });
+  run("pane.focus", { terminal: address });
+  return true;
 }
 
 export function openUrl(url, firefox = false) {

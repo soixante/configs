@@ -4,11 +4,11 @@
 // Notion, and applies hook entries dropped in projects/inbox/.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, panes, spaces, terminals, theme, run, openOverlay, closeOverlay, setAgentOrder, checking, exec,
+import { agents, panes, spaces, terminals, focused, theme, run, openOverlay, closeOverlay, setAgentOrder, checking, exec,
   appHome, shared, setShared, readTextFile, watchFolder, window as appWindow, notify, home } from "herdr";
 import * as fs from "fs/promises";
 import { parseStore, syncWithSpaces, allTags, tagColor, parseMrUrl, mrRef, isGithubMr, parseRemote, isUrl, linkTitle, normalizeTag, GENERIC_BRANCHES } from "./store.js";
-import { CATALOG, GITLAB, store, persist, mutate, storePath, notesPath, saveText, moveTab } from "./actions.js";
+import { CATALOG, GITLAB, store, persist, mutate, storePath, notesPath, saveText, moveTab, goToAgent } from "./actions.js";
 import { conversationGroups } from "./conversations.js";
 import { taskTitle } from "./model.js";
 import { repoOf, glabHosts, isGithub, githubToken, githubBranchPulls, githubPull, myMergeRequests, branchMergeRequests, mergeRequest, failedJobs, notionToken, notionPage } from "./integrations.js";
@@ -374,6 +374,25 @@ function trackFinished(v) {
   if (changed && !checking()) localStorage.setItem(FINISHED, JSON.stringify(v.finished));
 }
 
+// "À ton attention", in display order: requests (newest first), then finished tasks.
+function attentionItems(v) {
+  const projectName = space => store().projects.find(p => p.space === space && !p.closed)?.name ?? "";
+  const blocked = agents().filter(a => a.status === "blocked").sort((a, b) => b.seq - a.seq)
+    .map(a => ({ kind: "blocked", terminal: a.address, title: taskTitle(a), space: a.space, project: projectName(a.space) }));
+  return [...blocked, ...v.finished.map(f => ({ ...f, kind: "done" }))];
+}
+
+// ⌘K: go to the next item after the one shown, wrapping around.
+function attentionNext(v) {
+  const items = attentionItems(v);
+  if (!items.length) { notify({ title: "Rien ne t’attend", body: "Aucune demande ni tâche terminée.", level: "info", timeout: 2000 }); return; }
+  const current = focused()?.terminal;
+  const at = items.findIndex(i => i.terminal === current);
+  const item = items[(at + 1) % items.length];
+  if (!goToAgent(item.terminal) && item.space) run("space.select", { id: item.space });
+  v.attentionCurrent = item.terminal;
+}
+
 function dismissFinished(v, terminal) {
   v.finished = terminal ? v.finished.filter(f => f.terminal !== terminal) : [];
   if (!checking()) localStorage.setItem(FINISHED, JSON.stringify(v.finished));
@@ -416,6 +435,8 @@ export function boardCommand(v, command, cx) {
     const id = shared("projets.jump-open");
     if (id) { closeOverlay(id); setShared("projets.jump-open", null); }
     else openOverlay({ mod: "projets", kind: "dialog", width: 680, height: 470, props: { role: "jump", mode: command === "move" ? "move" : "projects" } });
+  } else if (command === "attention-next") {
+    attentionNext(v);
   } else if (command === "tag") {
     const id = shared("projets.jump-open");
     if (id) { closeOverlay(id); setShared("projets.jump-open", null); }
@@ -635,11 +656,11 @@ function projectsSection(v) {
 function alertRow(v, kind, item) {
   const t = theme();
   const color = kind === "blocked" ? t.blocked : t.done;
+  const current = focused()?.terminal === item.terminal;
   return h_flex().id(`alert-${kind}-${item.terminal}`).w_full().min_w(0).px(8).py(7).gap(8).flex_none().items_center().rounded(2)
-    .border_l(2).border_color(color).bg(color + "0d").cursor_pointer().hover(s => s.bg(t.hover))
+    .border_l(current ? 3 : 2).border_color(color).bg(current ? t.selected : color + "0d").cursor_pointer().hover(s => s.bg(t.hover))
     .on_click((_e, cx) => {
-      if (agents().some(a => a.address === item.terminal)) run("agent.focus", { terminal: item.terminal });
-      else if (item.space) run("space.select", { id: item.space });
+      if (!goToAgent(item.terminal) && item.space) run("space.select", { id: item.space });
       if (kind === "done") dismissFinished(v, item.terminal);
       cx.notify();
     })
@@ -659,12 +680,12 @@ function ago(at) {
 function alertsSection(v) {
   const t = theme();
   const projectName = space => store().projects.find(p => p.space === space && !p.closed)?.name ?? "";
-  const blocked = agents().filter(a => a.status === "blocked")
-    .map(a => ({ terminal: a.address, title: taskTitle(a), space: a.space, project: projectName(a.space) }));
+  const items = attentionItems(v);
+  const blocked = items.filter(i => i.kind === "blocked");
   const done = v.finished;
   const total = blocked.length + done.length;
   return v_flex().id("section-alerts").flex_1().flex_grow(1).min_h(0).w_full().bg(t.background).border(1).border_color(t.border).rounded(3)
-    .child(sectionHeader("02", "À TON ATTENTION · ⌘K", t.blocked, [
+    .child(sectionHeader("02", "À TON ATTENTION · ⌘K suivant", t.blocked, [
       ...(done.length ? [div().id("clear-finished").px(5).h(21).flex().items_center().rounded(2).text_size(9).text_color(t.dim)
         .cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip("Vider les tâches terminées")
         .on_click((_e, cx) => { dismissFinished(v, null); cx.notify(); }).child("Vider")] : []),

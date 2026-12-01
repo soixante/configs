@@ -50,7 +50,7 @@ libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a lai
 | `⌘⇧G` | déplacer l'onglet actif vers un projet, sans couper ses agents |
 | `⌘E` | tags du projet, et leur couleur |
 | `⌘I` | afficher / masquer la fiche projet |
-| `⌘K` | agent suivant qui attend une réponse |
+| `⌘K` | élément suivant de « À ton attention » (demandes puis tâches terminées), en basculant sur son projet |
 | `⌘1` | focus sur la liste (`⌘T` / `⌘N` pour naviguer, Entrée pour ouvrir) |
 | `⌘⇧T` | renommer le projet |
 
