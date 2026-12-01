@@ -525,8 +525,7 @@ function projectRow(v, p, liveSpace) {
     .child(v_flex().flex_1().min_w(0).gap(4)
       .child(div().truncate().text_size(12).text_color(p.closed ? t.muted : t.foreground).child(p.name))
       .when(p.tags.length > 0, el => el.child(h_flex().gap(3).overflow_hidden()
-        .children(p.tags.slice(0, 4).map(tag => tagChip(`row-tag-${p.id}-${tag}`, tag, { small: true, active: v.filter.includes(tag),
-          onClick: (_e, cx) => { toggleTag(v, tag); cx.notify(); } })))))
+        .children(p.tags.slice(0, 4).map(tag => tagChip(`row-tag-${p.id}-${tag}`, tag, { small: true, active: v.filter.includes(tag) })))))
       .child(div().truncate().text_size(9.5).text_color(t.dim).child(meta)))
     .when(p.closed && !p.archived, el => el.child(iconButton("archive-" + p.id, "archive", "Archiver ce projet", () => archiveProject(p), 22)))
     .when(!p.closed && Boolean(liveSpace?.active), el => el.child(iconButton("archive-" + p.id, "archive", "Archiver ce projet (ferme ses terminaux, garde sa fiche)", () => archiveProject(p), 22)))
@@ -580,6 +579,11 @@ function mrSummary(p) {
   return "";
 }
 
+function hiddenCount(v) {
+  const all = store().projects.filter(p => !p.archived);
+  return all.length - all.filter(p => v.filter.every(t => p.tags.includes(t))).length;
+}
+
 function toggleTag(v, tag) {
   v.filter = v.filter.includes(tag) ? v.filter.filter(x => x !== tag) : [...v.filter, tag];
   if (!checking()) localStorage.setItem("tag-filter-v1", JSON.stringify(v.filter));
@@ -609,6 +613,13 @@ function projectsSection(v) {
       countBadge(open.length, t.accent)]))
     .child(tagBar(v) ?? div())
     .when(focusedBox, el => el.child(div().px(10).py(5).text_size(9).text_color(t.dim).child("↑↓ ⌘T ⌘N · naviguer   ↵ · ouvrir   ⌘G · chercher")))
+    .when(v.filter.length > 0, el => el.child(h_flex().id("filter-banner").mx(5).mt(5).px(8).h(24).gap(6).flex_none().items_center().rounded(2)
+      .bg(t.blocked + "18").border(1).border_color(t.blocked + "60")
+      .child(div().flex_1().truncate().text_size(9.5).text_color(t.foreground)
+        .child(`Filtre ${v.filter.map(x => "#" + x).join(" + ")}` + (hiddenCount(v) ? ` · ${hiddenCount(v)} projet${hiddenCount(v) > 1 ? "s" : ""} masqué${hiddenCount(v) > 1 ? "s" : ""}` : "")))
+      .child(div().id("filter-clear").px(5).h(18).flex().items_center().rounded(2).text_size(9).text_color(t.blocked).cursor_pointer()
+        .hover(s => s.bg(t.hover)).on_click((_e, cx) => { v.filter = []; if (!checking()) localStorage.setItem("tag-filter-v1", "[]"); cx.notify(); })
+        .child("Tout afficher"))))
     .child(v_flex().id("project-scroll").flex_1().min_h(0).px(5).pt(5).pb(6).gap(4).overflow_y_scrollbar().track_scroll(v.scroll)
       .when(!open.length, el => el.child(div().px(6).py(7).text_size(10.5).text_color(t.dim)
         .child(v.filter.length ? "Aucun projet avec ces tags." : "Aucun projet ouvert.")))

@@ -118,8 +118,14 @@ export function parseRemote(remote) {
   return m ? { host: m[1], path: m[2] } : null;
 }
 
+// Page id of a Notion URL. A ticket opened from a database view looks like
+// …/<database id>?v=<view>&p=<page id>: the page is the "p" parameter.
 export function notionPageId(url) {
-  const m = /([0-9a-f]{32})(?:[?#].*)?$/i.exec(String(url ?? "").replace(/-/g, ""));
+  const text = String(url ?? "").replace(/-/g, "");
+  const param = /[?&]p=([0-9a-f]{32})/i.exec(text);
+  if (param) return param[1].toLowerCase();
+  const path = text.split(/[?#]/)[0];
+  const m = /([0-9a-f]{32})$/i.exec(path) ?? /([0-9a-f]{32})/i.exec(path);
   return m ? m[1].toLowerCase() : null;
 }
 
