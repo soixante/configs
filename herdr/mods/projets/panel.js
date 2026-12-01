@@ -200,7 +200,8 @@ function mrBlock(v, p) {
       title: m.title ?? m.url, detail: [isGithubMr(m) ? "GitHub" : null, mrRef(m), m.path?.split("/").pop(), m.branch, m.auto ? "auto" : null].filter(Boolean).join(" · "),
       extra: (m.state === "opened" || m.state === "draft") ? mrBadges(m) : null,
       tooltip: m.url, onClick: () => openUrl(m.url),
-      onRemove: () => mutateProject(p.id, x => { x.mrs = x.mrs.filter(y => y.url !== m.url); x.ignoredMrs = [...new Set([...(x.ignoredMrs ?? []), m.url])]; }) });
+      onRemove: () => mutateProject(p.id, x => { x.mrs = x.mrs.filter(y => y.url !== m.url); x.ignoredMrs = [...new Set([...(x.ignoredMrs ?? []), m.url])];
+        x.ignoredAt = { ...(x.ignoredAt ?? {}), [m.url]: Date.now() }; }) });
   });
   return block(v, "mrs", "MERGE / PULL REQUESTS", MR_COLORS.merged, p.mrs.length, [
     ...rows,

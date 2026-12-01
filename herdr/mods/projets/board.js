@@ -226,7 +226,13 @@ async function refreshGitlab() {
         for (const mr of mine) {
           if (mr.host !== w.host || mr.path !== w.path || mr.branch !== w.branch) continue;
           if (mr.state !== "opened" && mr.state !== "draft") continue;
-          if (p.mrs.some(m => m.url === mr.url) || p.ignoredMrs.includes(mr.url)) continue;
+          if (p.mrs.some(m => m.url === mr.url)) continue;
+          // Removed by hand (×): stays out, unless the branch was pushed again since.
+          if (p.ignoredMrs.includes(mr.url)) {
+            if (!(w.at > (p.ignoredAt?.[mr.url] ?? 0))) continue;
+            p.ignoredMrs = p.ignoredMrs.filter(u => u !== mr.url);
+            if (p.ignoredAt) delete p.ignoredAt[mr.url];
+          }
           p.mrs.unshift({ ...mr, auto: true }); changed = true; attached = true;
         }
       }
