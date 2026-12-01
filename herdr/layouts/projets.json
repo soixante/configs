@@ -1,0 +1,168 @@
+{
+  "id": "root",
+  "type": "row",
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "children": [
+        {
+          "id": "project-board",
+          "type": "block",
+          "content": {
+            "mod": "projets",
+            "props": {
+              "role": "board"
+            }
+          },
+          "size": {
+            "weight": 1
+          },
+          "min": 300
+        }
+      ],
+      "size": {
+        "px": 310
+      },
+      "min": 284,
+      "max": 440,
+      "background": "chrome",
+      "resizable": false
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "children": [
+        {
+          "id": "tabs",
+          "type": "block",
+          "content": {
+            "mod": "solarized-console",
+            "props": {
+              "role": "tabs"
+            }
+          },
+          "size": {
+            "px": 44
+          }
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "children": [
+            {
+              "id": "main",
+              "type": "block",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "header": {
+                    "content": {
+                      "mod": "solarized-console",
+                      "props": {
+                        "role": "pane"
+                      }
+                    },
+                    "reveal": "always",
+                    "height": 32,
+                    "position": "top"
+                  },
+                  "background": "background",
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "focus": {
+                    "width": 1,
+                    "color": "accent"
+                  },
+                  "radius": 3,
+                  "gap": 10,
+                  "lone": true
+                }
+              }
+            },
+            {
+              "id": "panel",
+              "type": "column",
+              "children": [
+                {
+                  "id": "panel-body",
+                  "type": "stack",
+                  "children": [
+                    {
+                      "id": "files",
+                      "type": "block",
+                      "content": {
+                        "mod": "files"
+                      }
+                    },
+                    {
+                      "id": "changes",
+                      "type": "block",
+                      "content": {
+                        "mod": "changes"
+                      }
+                    }
+                  ],
+                  "active": "files"
+                }
+              ],
+              "size": {
+                "px": 340
+              },
+              "min": 280,
+              "max": 900,
+              "hidden": true,
+              "background": "surface",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 3
+            },
+            {
+              "id": "project-panel",
+              "type": "block",
+              "content": {
+                "mod": "projets",
+                "props": {
+                  "role": "panel"
+                }
+              },
+              "size": {
+                "px": 360
+              },
+              "min": 300,
+              "max": 560,
+              "background": "chrome",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 3
+            }
+          ],
+          "padding": 10,
+          "gap": 10
+        }
+      ],
+      "resizable": false
+    }
+  ],
+  "background": "canvas",
+  "theme": "solarized-light",
+  "font_size": 14,
+  "ui_font": "Geist",
+  "terminal_padding": [
+    14,
+    16
+  ],
+  "terminal_opacity": 1,
+  "divider": {
+    "width": 1,
+    "color": "border"
+  },
+  "preview": "layouts/projets.svg",
+  "toast": "solarized-toast"
+}

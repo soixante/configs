@@ -1,0 +1,20 @@
+{
+  "layout:projets": {
+    "cmd-g": "projets.jump",
+    "cmd-shift-g": "projets.move",
+    "cmd-k": "projets.attention-next",
+    "cmd-1": "projets.focus-projects",
+    "cmd-i": "projets.panel",
+    "cmd-'": "projets.jump",
+    "cmd-shift-n": "projets.create",
+    "cmd-e": "projets.tag"
+  },
+  "mod:projets": {
+    "cmd-t": "projets.next",
+    "cmd-n": "projets.previous",
+    "cmd-g": "projets.jump"
+  },
+  "global": {
+    "cmd-shift-t": "space.rename"
+  }
+}
