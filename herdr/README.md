@@ -13,7 +13,17 @@ de notes. Thème Solarized clair, police Geist.
 git clone git@github.com:soixante/configs.git && cd configs/herdr
 ./install.sh            # n'écrase rien ; refuse si un fichier du même nom existe déjà
 ./install.sh --zshrc    # idem + rattachement automatique des MR après un `git push`
+./install.sh --jauges   # idem + jauge d'utilisation Codex / Claude (colonne fine à droite)
 ```
+
+Les options se combinent (`./install.sh --zshrc --jauges`).
+
+**Jauge `--jauges`** : deux barres verticales, quota 5 h / 7 jours.
+- Codex : lue dans `~/.codex/sessions`, rien à régler.
+- Claude : alimentée par la barre d'état de Claude Code. Dans `~/.claude/settings.json`,
+  `"statusLine": { "type": "command", "command": "/usr/bin/python3 -B /Users/<toi>/.config/herdr-app/mods/agent-usage-hud/capture_claude.py" }`
+  (chemin complet ; `install.sh --jauges` affiche la ligne exacte). Cela remplace ta barre d'état Claude par
+  « modèle · dossier · 5h % · 7j % ». La mesure se met à jour quand une session Claude tourne.
 
 Puis dans Herdr : `cmd-shift-l` (ou Réglages → Look) → **projets**.
 
@@ -71,5 +81,5 @@ MR, tickets, liens), `notes/`, `config.json`, `notion-token`. Rien de tout ça n
 dans ce dépôt.
 
 Désinstaller : supprimer `layouts/projets.*`, `mods/projets`, `mods/solarized-console`,
-`mods/solarized-toast`, `projects/`, le lien `~/.local/bin/herdr-projet`, et le bloc
+`mods/solarized-toast`, `mods/agent-usage-hud` (si `--jauges`), `projects/`, le lien `~/.local/bin/herdr-projet`, et le bloc
 `herdr-projet` du `.zshrc`.

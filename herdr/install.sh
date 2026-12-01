@@ -2,7 +2,18 @@
 # Installe le layout Herdr « projets » sans rien écraser.
 #   ./install.sh            installe (refuse si un fichier du même nom existe déjà)
 #   ./install.sh --zshrc    ajoute aussi le bloc herdr-projet à ~/.zshrc
+#   ./install.sh --jauges   ajoute aussi la jauge d'utilisation Codex / Claude (colonne à droite)
+# Les options se combinent : ./install.sh --zshrc --jauges
 set -euo pipefail
+
+JAUGES=0; ZSHRC=0
+for a in "$@"; do
+  case "$a" in
+    --jauges) JAUGES=1 ;;
+    --zshrc) ZSHRC=1 ;;
+    *) echo "Option inconnue : $a"; exit 1 ;;
+  esac
+done
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
 HOME_APP="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
@@ -15,8 +26,9 @@ command -v python3 >/dev/null || { echo "python3 est requis."; exit 1; }
 conflicts=()
 for p in layouts/projets.json layouts/projets.svg themes/solarized-light.json \
          mods/projets mods/solarized-console mods/solarized-toast; do
-  [ -e "$HOME_APP/$p" ] && conflicts+=("$HOME_APP/$p")
+  if [ -e "$HOME_APP/$p" ]; then conflicts+=("$HOME_APP/$p"); fi
 done
+if [ $JAUGES = 1 ] && [ -e "$HOME_APP/mods/agent-usage-hud" ]; then conflicts+=("$HOME_APP/mods/agent-usage-hud"); fi
 if [ ${#conflicts[@]} -gt 0 ]; then
   echo "Déjà présents (rien n'a été modifié) :"; printf '  %s\n' "${conflicts[@]}"
   echo "Renomme-les ou supprime-les, puis relance."; exit 1
@@ -59,7 +71,7 @@ if skipped:
 PY
 
 # 4. .zshrc (optionnel).
-if [ "${1:-}" = "--zshrc" ]; then
+if [ $ZSHRC = 1 ]; then
   if grep -q "# >>> herdr-projet" "$HOME/.zshrc" 2>/dev/null; then
     echo ".zshrc : bloc herdr-projet déjà présent."
   else
@@ -69,9 +81,31 @@ if [ "${1:-}" = "--zshrc" ]; then
   fi
 fi
 
-# 5. Vérification.
+# 5. Jauge d'utilisation (optionnelle) : le mod + une colonne de 28 px à droite du layout.
+if [ $JAUGES = 1 ]; then
+  cp -R "$SRC/optional/agent-usage-hud" "$HOME_APP/mods/"
+  python3 - "$HOME_APP/layouts/projets.json" <<'PY'
+import json, sys, pathlib
+p = pathlib.Path(sys.argv[1]); lay = json.loads(p.read_text())
+if not any(c.get("id") == "usage-hud" for c in lay["children"]):
+    lay["children"].append({"id": "usage-hud", "type": "block", "content": {"mod": "agent-usage-hud"},
+        "size": {"px": 28}, "min": 28, "max": 28, "background": "canvas"})
+    p.write_text(json.dumps(lay, indent=2, ensure_ascii=False))
+PY
+  echo
+  echo "Jauge installée. Barre Codex : immédiate."
+  echo "Barre Claude : dans ~/.claude/settings.json, remplace \"statusLine\" par ce qui suit"
+  echo "(cela remplace ta barre d'état Claude actuelle) :"
+  echo "  \"statusLine\": { \"type\": \"command\","
+  echo "    \"command\": \"/usr/bin/python3 -B $HOME_APP/mods/agent-usage-hud/capture_claude.py\" }"
+  echo "Elle affiche « modèle · dossier · 5h % · 7j % » et alimente la jauge."
+fi
+
+# 6. Vérification.
 if command -v herdr-app >/dev/null; then
-  for m in projets solarized-console solarized-toast; do herdr-app check "$HOME_APP/mods/$m" | tail -1; done
+  mods="projets solarized-console solarized-toast"
+  if [ $JAUGES = 1 ]; then mods="$mods agent-usage-hud"; fi
+  for m in $mods; do herdr-app check "$HOME_APP/mods/$m" | tail -1; done
 fi
 cat <<EOF
 
