@@ -3,7 +3,7 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState, Textarea, TextareaState } from "gpui-base";
 import { agents, spaces, theme, run, openOverlay, checking, shared, readTextFile, notify, home } from "herdr";
-import { normalizeTag, parseMrUrl, isUrl, linkTitle, tagColor } from "./store.js";
+import { normalizeTag, parseMrUrl, isUrl, linkTitle, tagColor, mrRef, isGithubMr } from "./store.js";
 import { store, mutateProject, notesPath, saveText, openUrl, resumeArgv, CATALOG, GITLAB } from "./actions.js";
 import { taskTitle } from "./model.js";
 import { PROVIDERS } from "./conversations.js";
@@ -17,7 +17,7 @@ export function panelInit(v, cx) {
     return s;
   };
   v.tagInput = field("+ tag", value => v.addTag(value));
-  v.mrInput = field("Coller l’URL d’une merge request…", value => v.addMr(value));
+  v.mrInput = field("URL d’une MR GitLab ou d’une PR GitHub…", value => v.addMr(value));
   v.notionInput = field("Coller l’URL du ticket Notion…", value => v.setNotion(value));
   v.linkInput = field("Coller un lien (Firefox, doc, Figma…)", value => v.addLink(value));
   v.notes = TextareaState.new({ placeholder: "Notes libres, en Markdown…", rows: 8 });
@@ -38,7 +38,7 @@ export function panelInit(v, cx) {
   v.addMr = value => {
     const p = v.project(), mr = parseMrUrl(value);
     if (!p) return;
-    if (!mr) { notify({ title: "URL de merge request invalide", body: "Attendu : https://gitlab…/groupe/repo/-/merge_requests/123", level: "warning" }); return; }
+    if (!mr) { notify({ title: "URL de merge request invalide", body: "Attendu : https://gitlab…/groupe/repo/-/merge_requests/123 ou https://github.com/owner/repo/pull/12", level: "warning" }); return; }
     mutateProject(p.id, x => {
       if (x.mrs.some(m => m.url === mr.url)) return false;
       x.ignoredMrs = (x.ignoredMrs ?? []).filter(u => u !== mr.url);
@@ -197,16 +197,16 @@ function mrBlock(v, p) {
     const color = MR_COLORS[m.state] ?? t.muted;
     return itemRow("mr-" + m.url, { color, mark: div().px(4).h(15).flex().flex_none().items_center().rounded(2).bg(color + "1a")
         .text_size(8).font_family("Geist Mono").text_color(color).child(MR_LABELS[m.state] ?? "MR"),
-      title: m.title ?? m.url, detail: [`!${m.iid}`, m.path?.split("/").pop(), m.branch, m.auto ? "auto" : null].filter(Boolean).join(" · "),
+      title: m.title ?? m.url, detail: [isGithubMr(m) ? "GitHub" : null, mrRef(m), m.path?.split("/").pop(), m.branch, m.auto ? "auto" : null].filter(Boolean).join(" · "),
       extra: (m.state === "opened" || m.state === "draft") ? mrBadges(m) : null,
       tooltip: m.url, onClick: () => openUrl(m.url),
       onRemove: () => mutateProject(p.id, x => { x.mrs = x.mrs.filter(y => y.url !== m.url); x.ignoredMrs = [...new Set([...(x.ignoredMrs ?? []), m.url])]; }) });
   });
-  return block(v, "mrs", "MERGE REQUESTS", MR_COLORS.merged, p.mrs.length, [
+  return block(v, "mrs", "MERGE / PULL REQUESTS", MR_COLORS.merged, p.mrs.length, [
     ...rows,
     field(v.mrInput),
     div().px(2).text_size(9).text_color(gitlab?.error ? t.blocked : t.dim).child(gitlab?.error
-      ?? "Les MR dont la branche source est celle d’un terminal du projet s’ajoutent seules. Tests et statut de fusion actualisés toutes les 2 min."),
+      ?? "GitLab et GitHub : les MR / PR de la branche d’un terminal du projet ou d’un push s’ajoutent seules. Tests et fusion actualisés toutes les 2 min (GitHub sans gh : 10 min, dépôts publics)."),
   ], [iconButton("mr-refresh", "clock", "Actualiser GitLab et Notion", () => requestRefresh(), 20)]);
 }
 

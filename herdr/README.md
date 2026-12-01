@@ -1,7 +1,7 @@
 # Herdr — layout « projets »
 
 Un layout pour [Herdr](https://herdr.dev) orienté **projets** plutôt que conversations :
-chaque projet regroupe ses agents et terminaux, ses merge requests GitLab (avec l'état
+chaque projet regroupe ses agents et terminaux, ses merge requests GitLab et pull requests GitHub (avec l'état
 des tests et de la fusion), un ticket Notion suivi automatiquement, des liens et un carnet
 de notes. Thème Solarized clair, police Geist.
 
@@ -33,6 +33,8 @@ les mods `projets`, `solarized-console` et `solarized-toast`, la commande `herdr
 libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a laissés.
 
 À faire une fois :
+- **GitHub** (optionnel) : `brew install gh && gh auth login`. Sans `gh`, les PR des dépôts
+  publics sont quand même suivies (toutes les 10 min, limite anonyme de GitHub).
 - **GitLab** : `glab auth login --hostname gitlab.cube.clubic.com` (hôte par défaut réglable
   dans `~/.config/herdr-app/projects/config.json` → `gitlab_host`).
 - **Notion** (optionnel) : crée une intégration interne, partage-lui la base de tickets

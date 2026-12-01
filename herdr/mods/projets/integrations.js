@@ -106,3 +106,68 @@ export async function notionPage(url, token) {
   }
   return { title, status, statusColor, checkedAt: Date.now() };
 }
+
+// ---------- GitHub (pull requests) ----------
+// Token from `gh auth token` when gh is installed and logged in; otherwise
+// anonymous calls (public repos only, 60 requests an hour).
+
+export const isGithub = host => /(^|\.)github\.com$/i.test(host ?? "");
+
+let ghTokenCache = null;
+export async function githubToken() {
+  if (ghTokenCache && Date.now() - ghTokenCache.at < 600000) return ghTokenCache.token;
+  let token = null;
+  try {
+    const r = await exec("gh", ["auth", "token"], { timeout: 10000 });
+    if (r.code === 0 && r.stdout.trim()) token = r.stdout.trim();
+  } catch {}
+  ghTokenCache = { at: Date.now(), token };
+  return token;
+}
+
+async function gh(path) {
+  const token = await githubToken();
+  const headers = { Accept: "application/vnd.github+json", "User-Agent": "herdr-projets", "X-GitHub-Api-Version": "2022-11-28" };
+  if (token) headers.Authorization = "Bearer " + token;
+  const res = await fetch("https://api.github.com/" + path, { headers });
+  if (!res.ok) {
+    const hint = token ? "" : " — installe gh puis « gh auth login » (dépôts privés, plus de requêtes)";
+    throw new Error(`GitHub indisponible : HTTP ${res.status}` + (res.status === 403 && !token ? " (limite anonyme atteinte)" : "") + hint);
+  }
+  return res.json();
+}
+
+const GH_MERGE = { clean: "mergeable", has_hooks: "mergeable", dirty: "conflict", behind: "need_rebase",
+  blocked: "blocked_status", unstable: "ci_must_pass", draft: "draft_status", unknown: "checking" };
+
+function prFromApi(pr) {
+  return { url: pr.html_url, host: "github.com", path: pr.base?.repo?.full_name ?? "", iid: pr.number,
+    title: pr.title, state: pr.merged_at ? "merged" : pr.state === "closed" ? "closed" : pr.draft ? "draft" : "opened",
+    branch: pr.head?.ref ?? null, updatedAt: Date.parse(pr.updated_at) || 0, provider: "github" };
+}
+
+export async function githubBranchPulls(path, branch) {
+  const owner = path.split("/")[0];
+  const list = await gh(`repos/${path}/pulls?head=${encodeURIComponent(owner + ":" + branch)}&state=all&per_page=10`);
+  return list.map(prFromApi);
+}
+
+// One PR with its merge state and its checks (GitHub Actions and other apps).
+export async function githubPull(path, number) {
+  const pr = await gh(`repos/${path}/pulls/${number}`);
+  const out = prFromApi(pr);
+  out.mergeStatus = pr.merged_at || pr.state === "closed" ? "not_open" : GH_MERGE[pr.mergeable_state] ?? null;
+  out.conflicts = pr.mergeable_state === "dirty";
+  out.pipeline = null;
+  try {
+    const runs = (await gh(`repos/${path}/commits/${pr.head.sha}/check-runs?per_page=100`)).check_runs ?? [];
+    if (runs.length) {
+      const failed = runs.filter(r => ["failure", "timed_out", "action_required"].includes(r.conclusion)).map(r => r.name);
+      const running = runs.some(r => r.status !== "completed");
+      const cancelled = runs.every(r => r.conclusion === "cancelled");
+      out.pipeline = { id: pr.head.sha, url: pr.html_url + "/checks",
+        status: failed.length ? "failed" : running ? "running" : cancelled ? "canceled" : "success", failed };
+    }
+  } catch {}
+  return out;
+}

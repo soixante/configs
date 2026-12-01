@@ -7,11 +7,11 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, panes, spaces, terminals, theme, run, openOverlay, closeOverlay, setAgentOrder, checking, exec,
   appHome, shared, setShared, readTextFile, watchFolder, window as appWindow, notify, home } from "herdr";
 import * as fs from "fs/promises";
-import { parseStore, syncWithSpaces, allTags, tagColor, parseMrUrl, parseRemote, isUrl, linkTitle, normalizeTag, GENERIC_BRANCHES } from "./store.js";
+import { parseStore, syncWithSpaces, allTags, tagColor, parseMrUrl, mrRef, isGithubMr, parseRemote, isUrl, linkTitle, normalizeTag, GENERIC_BRANCHES } from "./store.js";
 import { CATALOG, GITLAB, store, persist, mutate, storePath, notesPath, saveText, moveTab } from "./actions.js";
 import { conversationGroups } from "./conversations.js";
 import { taskTitle } from "./model.js";
-import { repoOf, glabHosts, myMergeRequests, branchMergeRequests, mergeRequest, failedJobs, notionToken, notionPage } from "./integrations.js";
+import { repoOf, glabHosts, isGithub, githubToken, githubBranchPulls, githubPull, myMergeRequests, branchMergeRequests, mergeRequest, failedJobs, notionToken, notionPage } from "./integrations.js";
 import { iconButton, statusMark, tagChip, sectionHeader, countBadge, subHeader, ICON, NOTION_COLORS } from "./ui.js";
 
 const FINISHED = "finished-v1";
@@ -110,6 +110,8 @@ function refreshIntegrations(v, cx) {
 }
 export function requestRefresh() { setShared("projets.refresh", Date.now()); }
 
+let lastGithubAt = null, lastGithubError = null;
+
 async function refreshGitlab() {
   // Which repo + branch each open project works on, from its terminals.
   const data = store();
@@ -143,32 +145,53 @@ async function refreshGitlab() {
     try { host = JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}").gitlab_host || host; } catch {}
     hosts.add(host);
   }
+  // GitLab: only the hosts glab is logged in to. GitHub: through its API.
+  const githubHosts = [...hosts].filter(isGithub);
+  for (const h of githubHosts) hosts.delete(h);
   const loggedIn = await glabHosts();
   if (loggedIn) for (const host of [...hosts]) if (!loggedIn.has(host)) hosts.delete(host);
+  // Without a gh token GitHub allows 60 calls an hour: poll it every 10 min then.
+  const ghToken = await githubToken();
+  const githubDue = Date.now() - (lastGithubAt ?? 0) > (ghToken ? 0 : 600000);
+  if (githubDue) lastGithubAt = Date.now();
   const mine = [];
-  let error = null;
+  let error = null, githubError = null;
   for (const host of hosts) {
     try { mine.push(...await myMergeRequests(host)); } catch (e) { error = e.message; }
   }
-  // A pushed branch may carry someone else's MR: look it up directly.
-  for (const b of pushed) {
-    if (!hosts.has(b.host)) continue;
+  // A pushed branch (or a branch checked out in a project terminal) may carry
+  // someone else's MR / any PR: look it up directly.
+  const looked = new Set();
+  const candidates = [...pushed, ...[...work.values()].flat()];
+  for (const b of candidates) {
+    const id = b.host + " " + b.path + " " + b.branch;
+    if (looked.has(id)) continue;
+    looked.add(id);
+    if (isGithub(b.host)) {
+      if (!githubDue || githubError) continue;
+      try { mine.push(...await githubBranchPulls(b.path, b.branch)); } catch (e) { githubError = e.message; }
+      continue;
+    }
+    if (!hosts.has(b.host) || !pushed.includes(b)) continue;
     if (error || mine.some(m => m.host === b.host && m.path === b.path && m.branch === b.branch)) continue;
     try { mine.push(...await branchMergeRequests(b.host, b.path, b.branch)); } catch {}
   }
-  // Attached MRs: full detail (pipeline, mergeability) while open, or when
-  // pasted by hand and not yet known.
+  // Attached MRs / PRs: full detail (pipeline or checks, mergeability) while
+  // open, or when pasted by hand and not yet known.
   const known = new Map(mine.map(m => [m.url, m]));
   const seen = new Set();
   for (const p of data.projects.filter(p => !p.closed)) for (const m of p.mrs) {
-    if (error || seen.has(m.url)) continue;
+    if (seen.has(m.url)) continue;
     seen.add(m.url);
-    const live = known.get(m.url);
-    const state = live?.state ?? m.state;
-    if (live && state !== "opened" && state !== "draft") continue;
     const parsed = parseMrUrl(m.url);
     if (!parsed) continue;
+    const github = parsed.provider === "github";
+    if (github ? (!githubDue || githubError) : error) continue;
+    const live = known.get(m.url);
+    const state = live?.state ?? m.state;
+    if (m.title && state !== "opened" && state !== "draft") continue;
     try {
+      if (github) { known.set(m.url, await githubPull(parsed.path, parsed.iid)); continue; }
       const fresh = await mergeRequest(parsed.host, parsed.path, parsed.iid);
       const pl = fresh.pipeline;
       if (pl?.status === "failed") {
@@ -176,9 +199,10 @@ async function refreshGitlab() {
         pl.failed = same ? m.pipeline.failed : await failedJobs(parsed.host, parsed.path, pl.id).catch(() => []);
       }
       known.set(m.url, fresh);
-    } catch {}
+    } catch (e) { if (github) githubError = e.message; }
   }
-  setShared(GITLAB, { error, checkedAt: Date.now() });
+  if (githubDue || githubError) lastGithubError = githubError;
+  setShared(GITLAB, { error: [error, lastGithubError].filter(Boolean).join(" · ") || null, checkedAt: Date.now() });
   let attached = false;
   mutate(d => {
     let changed = false;
@@ -194,7 +218,7 @@ async function refreshGitlab() {
         changed = true;
         const now = m.pipeline?.status;
         if (oldPipe && now && oldPipe !== now && (now === "failed" || now === "success"))
-          notify({ title: `${p.name} · !${m.iid}`, level: now === "failed" ? "error" : "success",
+          notify({ title: `${p.name} · ${mrRef(m)}`, level: now === "failed" ? "error" : "success",
             body: now === "failed" ? "Tests en échec" + (m.pipeline.failed?.length ? " : " + m.pipeline.failed.join(", ") : "") : "Tests réussis",
             action: { name: "space.select", args: { id: p.space } } });
       }
@@ -303,7 +327,7 @@ async function applyEntry(entry) {
       p.tags = p.tags.filter(t => !tags.has(t));
     } else if (entry.action === "push") {
       const repo = parseRemote(entry.remote);
-      if (!repo || !value || GENERIC_BRANCHES.has(value) || /(^|\.)github\.com$/i.test(repo.host)) return false;
+      if (!repo || !value || GENERIC_BRANCHES.has(value)) return false;
       p.branches = (p.branches ?? []).filter(b => !(b.host === repo.host && b.path === repo.path && b.branch === value));
       p.branches.unshift({ ...repo, branch: value, at: Date.now() });
       p.branches = p.branches.slice(0, 20);
@@ -522,13 +546,16 @@ function links(p) {
     .child(svg("mods/projets/" + icon + ".svg").size(11).text_color(color))
     .when(Boolean(label), el => el.child(div().max_w(70).truncate().text_size(9).text_color(color).child(label)));
   const items = [];
-  if (p.mrs.length) {
+  for (const [provider, icon, name, unit] of [["gitlab", "gitlab", "GitLab", "MR"], ["github", "github", "GitHub", "PR"]]) {
+    const all = p.mrs.filter(m => (isGithubMr(m) ? "github" : "gitlab") === provider);
+    if (!all.length) continue;
+    const open = all.filter(m => m.state === "opened" || m.state === "draft");
     const failed = open.filter(m => m.pipeline?.status === "failed").length;
     const running = open.some(m => ["running", "pending", "created"].includes(m.pipeline?.status));
     const ready = open.length && open.every(m => m.mergeStatus === "mergeable");
     const color = !open.length ? t.dim : failed ? "#dc322f" : running ? "#268bd2" : ready ? "#859900" : "#cb4b16";
-    items.push(mark("gl-" + p.id, "gitlab", color, String(open.length),
-      `GitLab : ${open.length} MR ouverte${open.length > 1 ? "s" : ""} sur ${p.mrs.length}` +
+    items.push(mark(provider + "-" + p.id, icon, color, String(open.length),
+      `${name} : ${open.length} ${unit} ouverte${open.length > 1 ? "s" : ""} sur ${all.length}` +
       (failed ? `\n${failed} avec tests en échec` : running ? "\nTests en cours" : ready ? "\nToutes mergeables" : "")));
   }
   if (p.notion) {

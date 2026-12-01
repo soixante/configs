@@ -94,9 +94,21 @@ export function normalizeTag(text) {
 }
 
 // https://gitlab.host/group/sub/repo/-/merge_requests/123
+// https://github.com/owner/repo/pull/12
 export function parseMrUrl(url) {
-  const m = /^https?:\/\/([^/]+)\/(.+?)\/-\/merge_requests\/(\d+)/.exec(String(url ?? "").trim());
-  return m ? { host: m[1], path: m[2], iid: Number(m[3]), url: `https://${m[1]}/${m[2]}/-/merge_requests/${m[3]}` } : null;
+  const text = String(url ?? "").trim();
+  const m = /^https?:\/\/([^/]+)\/(.+?)\/-\/merge_requests\/(\d+)/.exec(text);
+  if (m) return { host: m[1], path: m[2], iid: Number(m[3]), provider: "gitlab", url: `https://${m[1]}/${m[2]}/-/merge_requests/${m[3]}` };
+  const g = /^https?:\/\/(?:www\.)?github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(text);
+  return g ? { host: "github.com", path: g[1], iid: Number(g[2]), provider: "github", url: `https://github.com/${g[1]}/pull/${g[2]}` } : null;
+}
+
+export function isGithubMr(m) {
+  return m?.provider === "github" || /(^|\.)github\.com$/i.test(m?.host ?? "");
+}
+
+export function mrRef(m) {
+  return (isGithubMr(m) ? "#" : "!") + m.iid;
 }
 
 // git@host:group/repo.git or https://host/group/repo(.git)
