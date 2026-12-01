@@ -428,7 +428,7 @@ function handleRequest(v, cx) {
         folder = home();
       }
     } catch { folder = null; }
-    run("space.new", { name: req.name, ...(folder ? { folder } : {}), focus: !req.moveTab });
+    run("space.new", { name: req.name, ...(folder ? { folder } : {}), focus: !req.moveTab && !req.attachConversation });
     if (!req.moveTab && !req.attachConversation) return;
     let tries = 0;
     const wait = () => cx.timer.after(250, cx => {

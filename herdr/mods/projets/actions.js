@@ -85,9 +85,7 @@ export function moveTab(tabId, targetSpaceId, cx) {
     cx.spawn(async cx => {
       for (const terminal of terminals) await hc(["label", terminal, "herdr.space=" + target.id, "herdr.tab=" + newTab]);
       cx.timer.after(900, () => {
-        run("space.select", { id: target.id });
         if (name) run("tab.rename", { id: newTab, name });
-        run("tab.select", { id: newTab });
       });
     });
   });
