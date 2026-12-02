@@ -23,7 +23,7 @@ Les options se combinent (`./install.sh --zshrc --jauges`).
 - Claude : alimentée par la barre d'état de Claude Code. Dans `~/.claude/settings.json`,
   `"statusLine": { "type": "command", "command": "/usr/bin/python3 -B /Users/<toi>/.config/herdr-app/mods/agent-usage-hud/capture_claude.py" }`
   (chemin complet ; `install.sh --jauges` affiche la ligne exacte). Cela remplace ta barre d'état Claude par
-  « modèle · dossier · 5h % · 7j % ». La mesure se met à jour quand une session Claude tourne.
+  « model · folder · 5h % · 7d % ». La mesure se met à jour quand une session Claude tourne.
 
 Puis dans Herdr : `cmd-shift-l` (ou Réglages → Look) → **projets**.
 
@@ -50,18 +50,18 @@ libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a lai
 | `⌘⇧G` | déplacer l'onglet actif vers un projet, sans couper ses agents |
 | `⌘E` | tags du projet, et leur couleur |
 | `⌘I` | afficher / masquer la fiche projet |
-| `⌘K` | élément suivant de « À ton attention » (demandes puis tâches terminées), en basculant sur son projet |
+| `⌘K` | élément suivant de « NEEDS YOU » (demandes puis tâches terminées), en basculant sur son projet |
 | `⌘1` | focus sur la liste (`⌘T` / `⌘N` pour naviguer, Entrée pour ouvrir) |
 | `⌘⇧T` | renommer le projet |
 
 - **Un projet = un espace Herdr** : changer de projet n'affiche que ses onglets.
 - Colonne de gauche : projets (filtre par tags, badges GitLab / Notion), puis
-  **À ton attention** : demandes des agents et tâches terminées.
+  **NEEDS YOU** : demandes des agents (REQUESTS) et tâches terminées (FINISHED).
 - Fiche de droite : agents et conversations (reprise d'une conversation enregistrée en un
   clic, déplacement vers un autre projet), MR avec tests et statut de fusion, ticket Notion,
   liens (ouverts dans Firefox), notes.
 - Archiver : bouton de la fiche (ferme les terminaux, garde la fiche). Fermer le dernier
-  terminal n'archive pas : le projet reste listé « Aucun terminal ».
+  terminal n'archive pas : le projet reste listé « No terminal ».
 
 ### Depuis un terminal : `herdr-projet` (alias `hp` avec `--zshrc`)
 

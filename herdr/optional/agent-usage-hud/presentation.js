@@ -1,6 +1,6 @@
 export const PROVIDERS = [
-  { id: "codex", name: "Codex", color: "#268bd2", legend: "Extérieur", code: "CX" },
-  { id: "claude", name: "Claude", color: "#cb4b16", legend: "Intérieur", code: "CL" },
+  { id: "codex", name: "Codex", color: "#268bd2", legend: "Outer", code: "CX" },
+  { id: "claude", name: "Claude", color: "#cb4b16", legend: "Inner", code: "CL" },
 ];
 
 export function validWindows(snapshot, now) {
@@ -18,20 +18,20 @@ export function percent(value) {
 }
 
 export function resetLabel(timestamp, now) {
-  if (!timestamp) return "Réinitialisation non communiquée";
+  if (!timestamp) return "Reset time unknown";
   const minutes = Math.max(0, Math.ceil((timestamp - now) / 60));
-  if (minutes <= 0) return "Réinitialisation à confirmer";
-  if (minutes < 60) return `Réinitialisation dans ${minutes} min`;
+  if (minutes <= 0) return "Reset pending";
+  if (minutes < 60) return `Resets in ${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `Réinitialisation dans ${hours} h ${minutes % 60} min`;
-  return `Réinitialisation dans ${Math.floor(hours / 24)} j ${hours % 24} h`;
+  if (hours < 24) return `Resets in ${hours} h ${minutes % 60} min`;
+  return `Resets in ${Math.floor(hours / 24)} d ${hours % 24} h`;
 }
 
 export function measurementLabel(snapshot, now) {
-  if (!snapshot?.observedAt) return "En attente de télémétrie";
+  if (!snapshot?.observedAt) return "Waiting for telemetry";
   const age = Math.max(0, now - snapshot.observedAt);
-  if (age < 120) return "Mesure reçue à l’instant";
-  if (age < 3600) return `Dernière mesure : ${Math.floor(age / 60)} min`;
-  if (age < 86400) return `Dernière mesure : ${Math.floor(age / 3600)} h`;
-  return `Dernière mesure : ${Math.floor(age / 86400)} j`;
+  if (age < 120) return "Measured just now";
+  if (age < 3600) return `Last measured ${Math.floor(age / 60)} min ago`;
+  if (age < 86400) return `Last measured ${Math.floor(age / 3600)} h ago`;
+  return `Last measured ${Math.floor(age / 86400)} d ago`;
 }

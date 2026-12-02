@@ -44,7 +44,7 @@ def main():
         pass
     model = (data.get("model") or {}).get("display_name") or "Claude"
     folder = os.path.basename(((data.get("workspace") or {}).get("current_dir") or data.get("cwd") or "").rstrip("/")) or "~"
-    short = {"5 heures": "5h", "7 jours": "7j", "Budget": "budget"}
+    short = {"5 hours": "5h", "7 days": "7d", "Budget": "budget", "5 heures": "5h", "7 jours": "7d"}
     quotas = [f"{color(w['used'])}{short.get(w['label'], w['label'])} {round(w['used'])} %{RESET}"
               for w in snapshot.get("windows", []) if isinstance(w.get("used"), (int, float))]
     sep = f"{DIM} · {RESET}"

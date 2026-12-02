@@ -18,7 +18,7 @@ def quota(value, minutes, percent_key="used_percent", reset_key="resets_at", lab
     return {
         "used": min(100, max(0, value[percent_key])),
         "minutes": minutes,
-        "label": label or ("7 jours" if minutes == 10080 else "5 heures" if minutes == 300 else f"{minutes} min"),
+        "label": label or ("7 days" if minutes == 10080 else "5 hours" if minutes == 300 else f"{minutes} min"),
         "resetsAt": reset if number(reset) else None,
     }
 
@@ -35,7 +35,7 @@ def codex_snapshot(payload, timestamp):
         window = quota(raw, minutes)
         if window:
             windows.append(window)
-    return {"observedAt": timestamp, "windows": windows, "source": "Codex · données locales"}
+    return {"observedAt": timestamp, "windows": windows, "source": "Codex · local data"}
 
 
 def read_codex(root):
@@ -67,17 +67,17 @@ def read_codex(root):
                     continue
         except OSError:
             continue
-    return newest or {"observedAt": None, "windows": [], "source": "Codex · données locales"}
+    return newest or {"observedAt": None, "windows": [], "source": "Codex · local data"}
 
 
 def claude_snapshot(data, now):
     rates = data.get("rate_limits") or {}
     windows = []
-    for name, minutes, label in (("five_hour", 300, "5 heures"), ("seven_day", 10080, "7 jours"), ("spend_limit", 0, "Budget")):
+    for name, minutes, label in (("five_hour", 300, "5 hours"), ("seven_day", 10080, "7 days"), ("spend_limit", 0, "Budget")):
         window = quota(rates.get(name), minutes, "used_percentage", label=label)
         if window:
             windows.append(window)
-    return {"observedAt": now, "windows": windows, "source": "Claude · barre de statut"}
+    return {"observedAt": now, "windows": windows, "source": "Claude · status line"}
 
 
 def read_claude(cache):
@@ -87,7 +87,7 @@ def read_claude(cache):
             return value
     except (OSError, ValueError):
         pass
-    return {"observedAt": None, "windows": [], "source": "Claude · barre de statut"}
+    return {"observedAt": None, "windows": [], "source": "Claude · status line"}
 
 
 if __name__ == "__main__":

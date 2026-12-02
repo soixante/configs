@@ -56,14 +56,14 @@ export default class SolarizedConsole extends View {
       return;
     }
     if (row.runningElsewhere) {
-      notify({ title: "Conversation déjà ouverte", body: "Elle est active dans un autre client. Aucune deuxième copie n’a été lancée.", level: "info" });
+      notify({ title: "Conversation already open", body: "It is active in another client. No second copy was started.", level: "info" });
       return;
     }
     if (this.openingUntil[row.key] > Date.now()) return;
     if (!row.id || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.id)
       || !["codex", "claude"].includes(row.provider)) return;
     if (!row.resumable) {
-      notify({ title: "Dossier d’origine indisponible", body: row.cwd ?? "Impossible de retrouver le dossier de cette conversation.", level: "warning" });
+      notify({ title: "Original folder unavailable", body: row.cwd ?? "Cannot find this conversation's folder.", level: "warning" });
       return;
     }
     this.openingUntil[row.key] = Date.now() + 60000;
@@ -74,7 +74,7 @@ export default class SolarizedConsole extends View {
   focusAttention() {
     const target = nextAttentionTarget(spaces(), agents(), focused()?.tab, shared("projects.completed-tabs") ?? [], shared("projects.completed-terminals") ?? []);
     if (!target) {
-      notify({ title: "Aucun onglet en attente", body: "Aucun agent ne demande ton intervention.", level: "info" });
+      notify({ title: "No tab waiting", body: "No agent needs your input.", level: "info" });
       return;
     }
     if (target.terminal) run("agent.focus", { terminal: target.terminal });
@@ -105,7 +105,7 @@ export default class SolarizedConsole extends View {
     if (!pane) return div();
     const folder = pane.cwd?.startsWith(home()) ? "~" + pane.cwd.slice(home().length) : pane.cwd;
     const name = pane.name || pane.program?.name || pane.title || "Terminal";
-    const status = { working: "EN COURS", blocked: "À TON ATTENTION", done: "TERMINÉ", idle: "PRÊT" }[pane.status] ?? "TERMINAL";
+    const status = { working: "WORKING", blocked: "NEEDS YOU", done: "FINISHED", idle: "READY" }[pane.status] ?? "TERMINAL";
     const color = t[pane.status] ?? t.muted;
     return h_flex().id(`console-header-${pane.pane}`).size_full().px(10).gap(8).items_center()
       .bg(t.chrome).border_b(1).border_color(t.border).text_size(11)
@@ -116,10 +116,10 @@ export default class SolarizedConsole extends View {
       .child(div().flex_1().truncate().text_size(10).text_color(t.dim).child([folder, pane.branch].filter(Boolean).join(" · ")))
       .child(this.status(pane.status))
       .child(div().mr(5).text_size(8.5).font_family("Geist Mono").text_color(color).child(status))
-      .child(this.button(`console-split-right-${pane.pane}`, "mods/pane/split-right.svg", "Diviser à droite", () => run("pane.split", { pane: pane.pane, direction: "right" })))
-      .child(this.button(`console-split-down-${pane.pane}`, "mods/pane/split-down.svg", "Diviser en dessous", () => run("pane.split", { pane: pane.pane, direction: "down" })))
-      .child(this.button(`console-zoom-${pane.pane}`, `mods/pane/${pane.zoomed ? "unzoom" : "zoom"}.svg`, "Agrandir le panneau", () => run("pane.zoom", { pane: pane.pane })))
-      .child(this.button(`console-close-${pane.pane}`, "mods/pane/close.svg", "Fermer le panneau", () => run("pane.close", { pane: pane.pane })));
+      .child(this.button(`console-split-right-${pane.pane}`, "mods/pane/split-right.svg", "Split right", () => run("pane.split", { pane: pane.pane, direction: "right" })))
+      .child(this.button(`console-split-down-${pane.pane}`, "mods/pane/split-down.svg", "Split down", () => run("pane.split", { pane: pane.pane, direction: "down" })))
+      .child(this.button(`console-zoom-${pane.pane}`, `mods/pane/${pane.zoomed ? "unzoom" : "zoom"}.svg`, "Zoom the pane", () => run("pane.zoom", { pane: pane.pane })))
+      .child(this.button(`console-close-${pane.pane}`, "mods/pane/close.svg", "Close the pane", () => run("pane.close", { pane: pane.pane })));
   }
 
   tabStrip() {
@@ -165,15 +165,15 @@ export default class SolarizedConsole extends View {
             .when(Boolean(lead?.program?.icon), el => el.child(programIcon(lead.program, t.muted)))
             .child(div().max_w(230).truncate().child(tabLabel(tab, lead)))
             .when(Boolean(tab.status), el => el.child(this.status(tab.status)))
-            .when(tab.active, el => el.child(this.button(`console-tab-close-${tab.id}`, "mods/pane/close.svg", "Fermer l’onglet", () => run("tab.close", { id: tab.id }))));
+            .when(tab.active, el => el.child(this.button(`console-tab-close-${tab.id}`, "mods/pane/close.svg", "Close the tab", () => run("tab.close", { id: tab.id }))));
         })))
-      .child(this.button("console-new", "mods/workspace-chrome/plus.svg", "Nouvel agent ou terminal", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+      .child(this.button("console-new", "mods/workspace-chrome/plus.svg", "New agent or terminal", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .children(["files", "changes"].filter(id => panels.includes(id)).map(id => this.button(`console-${id}`,
-        id === "files" ? "mods/files/file.svg" : "mods/changes/changes.svg", id === "files" ? "Fichiers" : "Modifications", () => {
+        id === "files" ? "mods/files/file.svg" : "mods/changes/changes.svg", id === "files" ? "Files" : "Changes", () => {
           if (!panel?.hidden && body?.active === id) run("layout.hide", { id: "panel" });
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         })))
-      .child(div().pl(8).border_l(1).border_color(t.border).text_size(9).font_family("Geist Mono").text_color(t.dim).child(space?.name ?? "ESPACE DE TRAVAIL"));
+      .child(div().pl(8).border_l(1).border_color(t.border).text_size(9).font_family("Geist Mono").text_color(t.dim).child(space?.name ?? "WORKSPACE"));
   }
 
   render() {

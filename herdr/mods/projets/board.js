@@ -219,7 +219,7 @@ async function refreshGitlab() {
         const now = m.pipeline?.status;
         if (oldPipe && now && oldPipe !== now && (now === "failed" || now === "success"))
           notify({ title: `${p.name} · ${mrRef(m)}`, level: now === "failed" ? "error" : "success",
-            body: now === "failed" ? "Tests en échec" + (m.pipeline.failed?.length ? " : " + m.pipeline.failed.join(", ") : "") : "Tests réussis",
+            body: now === "failed" ? "Tests failed" + (m.pipeline.failed?.length ? " : " + m.pipeline.failed.join(", ") : "") : "Tests passed",
             action: { name: "space.select", args: { id: p.space } } });
       }
       for (const w of work.get(p.id) ?? []) {
@@ -260,7 +260,7 @@ async function refreshNotion() {
       if (JSON.stringify(p.notion) !== before) changed = true;
       if (!u.error && oldStatus && u.status && oldStatus !== u.status) {
         p.notion.previous = oldStatus;
-        notify({ title: p.name + " · Notion", body: `Ticket déplacé : ${oldStatus} → ${u.status}`, level: "info",
+        notify({ title: p.name + " · Notion", body: `Ticket moved: ${oldStatus} → ${u.status}`, level: "info",
           action: { name: "space.select", args: { id: p.space } } });
       }
     }
@@ -301,7 +301,7 @@ function projectFor(entry, data) {
 async function applyEntry(entry) {
   const data = store();
   const project = projectFor(entry, data);
-  if (!project) { notify({ title: "herdr-projet", body: "Aucun projet trouvé pour : " + (entry.value ?? ""), level: "warning" }); return; }
+  if (!project) { notify({ title: "herdr-projet", body: "No project found for: " + (entry.value ?? ""), level: "warning" }); return; }
   const value = String(entry.value ?? "").trim();
   if (entry.action === "note") {
     const path = notesPath(project.id);
@@ -344,9 +344,9 @@ async function applyEntry(entry) {
     p.updatedAt = Date.now();
   });
   if (entry.action === "push") { requestRefresh(); return; }
-  notify({ title: project.name, body: { mr: "Merge request rattachée", notion: "Ticket Notion rattaché", link: "Lien ajouté",
-    tag: "Tags ajoutés : " + value.split(/[\s,]+/).map(t => "#" + normalizeTag(t)).join(" "),
-    untag: "Tags retirés : " + value.split(/[\s,]+/).map(t => "#" + normalizeTag(t)).join(" "), conversation: "Conversation rattachée" }[entry.action] ?? "Mis à jour", level: "success", timeout: 2500 });
+  notify({ title: project.name, body: { mr: "Merge request attached", notion: "Notion ticket attached", link: "Link added",
+    tag: "Tags added: " + value.split(/[\s,]+/).map(t => "#" + normalizeTag(t)).join(" "),
+    untag: "Tags removed: " + value.split(/[\s,]+/).map(t => "#" + normalizeTag(t)).join(" "), conversation: "Conversation attached" }[entry.action] ?? "Updated", level: "success", timeout: 2500 });
   if (entry.action === "mr" || entry.action === "notion") requestRefresh();
 }
 
@@ -385,7 +385,7 @@ function attentionItems(v) {
 // ⌘K: go to the next item after the one shown, wrapping around.
 function attentionNext(v) {
   const items = attentionItems(v);
-  if (!items.length) { notify({ title: "Rien ne t’attend", body: "Aucune demande ni tâche terminée.", level: "info", timeout: 2000 }); return; }
+  if (!items.length) { notify({ title: "Nothing waiting", body: "No requests or finished tasks.", level: "info", timeout: 2000 }); return; }
   const current = focused()?.terminal;
   const at = items.findIndex(i => i.terminal === current);
   const item = items[(at + 1) % items.length];
@@ -478,7 +478,7 @@ function handleRequest(v, cx) {
       const raw = String(conf.dossier_par_defaut ?? "").trim();
       if (raw) folder = raw === "~" ? home() : raw.replace(/^~\//, home() + "/");
       if (folder && (await exec("test", ["-d", folder])).code !== 0) {
-        notify({ title: "Dossier par défaut introuvable", body: folder + " · projet créé dans le dossier personnel", level: "warning" });
+        notify({ title: "Default folder not found", body: folder + " · project created in your home folder", level: "warning" });
         folder = home();
       }
     } catch { folder = null; }
@@ -530,7 +530,7 @@ function projectRow(v, p, liveSpace) {
   const meta = [
     agentCount ? agentCount + (agentCount > 1 ? " agents" : " agent") : null,
 
-    p.archived ? "Archivé" + (p.closedAt ? " le " + frDate(p.closedAt) : "") : p.closed ? "Aucun terminal · clic pour rouvrir" : null,
+    p.archived ? "Archived" + (p.closedAt ? " " + frDate(p.closedAt) : "") : p.closed ? "No terminal · click to reopen" : null,
     p.closed && p.conversations.length ? p.conversations.length + " conv." : null,
   ].filter(Boolean).join(" · ") || (liveSpace?.branch ?? (p.folder || "").split("/").pop() ?? "");
   return h_flex().id("project-" + p.id).w_full().min_w(0).px(8).py(8).gap(8).flex_none().items_center().rounded(2)
@@ -548,17 +548,17 @@ function projectRow(v, p, liveSpace) {
       .when(p.tags.length > 0, el => el.child(h_flex().gap(3).overflow_hidden()
         .children(p.tags.slice(0, 4).map(tag => tagChip(`row-tag-${p.id}-${tag}`, tag, { small: true, active: v.filter.includes(tag) })))))
       .child(div().truncate().text_size(9.5).text_color(t.dim).child(meta)))
-    .when(p.closed && !p.archived, el => el.child(iconButton("archive-" + p.id, "archive", "Archiver ce projet", () => archiveProject(p), 22)))
-    .when(!p.closed && Boolean(liveSpace?.active), el => el.child(iconButton("archive-" + p.id, "archive", "Archiver ce projet (ferme ses terminaux, garde sa fiche)", () => archiveProject(p), 22)))
+    .when(p.closed && !p.archived, el => el.child(iconButton("archive-" + p.id, "archive", "Archive this project", () => archiveProject(p), 22)))
+    .when(!p.closed && Boolean(liveSpace?.active), el => el.child(iconButton("archive-" + p.id, "archive", "Archive this project (closes its terminals, keeps its card)", () => archiveProject(p), 22)))
     .child(links(p))
-    .when(Boolean(p.archived), el => el.child(iconButton("forget-" + p.id, "x", "Oublier ce projet (ses notes restent sur disque)", () =>
+    .when(Boolean(p.archived), el => el.child(iconButton("forget-" + p.id, "x", "Forget this project (its notes stay on disk)", () =>
       mutate(d => { d.projects = d.projects.filter(x => x.id !== p.id); }), 22)))
-    .tooltip(p.name + (p.folder ? "\n" + p.folder : "") + (p.closed ? (p.archived ? "\nArchivé" : "\nPlus aucun terminal") + " · cliquer pour le rouvrir (conversations reprenables depuis la fiche)" : "\nDouble-clic · renommer"));
+    .tooltip(p.name + (p.folder ? "\n" + p.folder : "") + (p.closed ? (p.archived ? "\nArchived" : "\nNo terminal left") + " · click to reopen (conversations can be resumed from the card)" : "\nDouble-click · rename"));
 }
 
 function frDate(at) {
-  const d = new Date(at), two = n => String(n).padStart(2, "0");
-  return `${two(d.getDate())}/${two(d.getMonth() + 1)}`;
+  const d = new Date(at);
+  return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + " " + d.getDate();
 }
 
 // GitLab and Notion marks on a project row: present only when linked.
@@ -582,7 +582,7 @@ function links(p) {
     const color = !open.length ? t.dim : failed ? "#dc322f" : running ? "#268bd2" : ready ? "#859900" : "#cb4b16";
     items.push(mark(provider + "-" + p.id, icon, color, String(open.length),
       `${name} : ${open.length} ${unit} ouverte${open.length > 1 ? "s" : ""} sur ${all.length}` +
-      (failed ? `\n${failed} avec tests en échec` : running ? "\nTests en cours" : ready ? "\nToutes mergeables" : "")));
+      (failed ? `\n${failed} with failing tests` : running ? "\nTests running" : ready ? "\nAll mergeable" : "")));
   }
   if (p.notion) {
     const color = NOTION_COLORS[p.notion.statusColor] ?? t.muted;
@@ -617,7 +617,7 @@ function tagBar(v) {
     .child(div().id("tag-all").px(6).h(20).flex().items_center().rounded(2).border(1)
       .border_color(v.filter.length ? t.border : t.accent + "80").text_size(10).text_color(v.filter.length ? t.dim : t.accent)
       .cursor_pointer().hover(s => s.bg(t.hover)).on_click((_e, cx) => { v.filter = []; localStorage.setItem("tag-filter-v1", "[]"); cx.notify(); })
-      .child("Tous"))
+      .child("All"))
     .children(tags.map(tag => tagChip("filter-" + tag, tag, { active: v.filter.includes(tag), onClick: (_e, cx) => { toggleTag(v, tag); cx.notify(); } })));
 }
 
@@ -629,27 +629,27 @@ function projectsSection(v) {
   return v_flex().id("section-projects").flex_1().flex_grow(2).min_h(0).w_full().bg(t.background)
     .border(1).border_color(focusedBox ? t.accent : t.border).rounded(3)
     .on_mouse_down("left", () => v.handle.focus())
-    .child(sectionHeader("01", "PROJETS · ⌘1", t.accent, [
-      iconButton("projects-search", "search", "Chercher un projet · ⌘G", () => boardCommand(v, "jump", { notify() {} }), 23),
+    .child(sectionHeader("01", "PROJECTS · ⌘1", t.accent, [
+      iconButton("projects-search", "search", "Search projects · ⌘G", () => boardCommand(v, "jump", { notify() {} }), 23),
       countBadge(open.length, t.accent)]))
     .child(tagBar(v) ?? div())
-    .when(focusedBox, el => el.child(div().px(10).py(5).text_size(9).text_color(t.dim).child("↑↓ ⌘T ⌘N · naviguer   ↵ · ouvrir   ⌘G · chercher")))
+    .when(focusedBox, el => el.child(div().px(10).py(5).text_size(9).text_color(t.dim).child("↑↓ ⌘T ⌘N · move   ↵ · open   ⌘G · search")))
     .when(v.filter.length > 0, el => el.child(h_flex().id("filter-banner").mx(5).mt(5).px(8).h(24).gap(6).flex_none().items_center().rounded(2)
       .bg(t.blocked + "18").border(1).border_color(t.blocked + "60")
       .child(div().flex_1().truncate().text_size(9.5).text_color(t.foreground)
-        .child(`Filtre ${v.filter.map(x => "#" + x).join(" + ")}` + (hiddenCount(v) ? ` · ${hiddenCount(v)} projet${hiddenCount(v) > 1 ? "s" : ""} masqué${hiddenCount(v) > 1 ? "s" : ""}` : "")))
+        .child(`Filter ${v.filter.map(x => "#" + x).join(" + ")}` + (hiddenCount(v) ? ` · ${hiddenCount(v)} project${hiddenCount(v) > 1 ? "s" : ""} hidden` : "")))
       .child(div().id("filter-clear").px(5).h(18).flex().items_center().rounded(2).text_size(9).text_color(t.blocked).cursor_pointer()
         .hover(s => s.bg(t.hover)).on_click((_e, cx) => { v.filter = []; if (!checking()) localStorage.setItem("tag-filter-v1", "[]"); cx.notify(); })
-        .child("Tout afficher"))))
+        .child("Show all"))))
     .child(v_flex().id("project-scroll").flex_1().min_h(0).px(5).pt(5).pb(6).gap(4).overflow_y_scrollbar().track_scroll(v.scroll)
       .when(!open.length, el => el.child(div().px(6).py(7).text_size(10.5).text_color(t.dim)
-        .child(v.filter.length ? "Aucun projet avec ces tags." : "Aucun projet ouvert.")))
+        .child(v.filter.length ? "No project with these tags." : "No open project.")))
       .children(open.map(p => projectRow(v, p, live.get(p.space))))
       .when(closed.length > 0, el => el
         .child(h_flex().id("toggle-closed").mt(6).px(6).h(24).gap(6).items_center().rounded(2).cursor_pointer().hover(s => s.bg(t.hover))
           .on_click((_e, cx) => { v.showClosed = !v.showClosed; cx.notify(); })
           .child(svg(ICON(v.showClosed ? "chevron-down" : "chevron-right")).size(11).text_color(t.dim))
-          .child(div().text_size(9).font_family("Geist Mono").text_color(t.dim).child(`ARCHIVÉS (${closed.length})`)))
+          .child(div().text_size(9).font_family("Geist Mono").text_color(t.dim).child(`ARCHIVED (${closed.length})`)))
         .when(v.showClosed, el => el.children(closed.map(p => projectRow(v, p, null))))));
 }
 
@@ -668,13 +668,13 @@ function alertRow(v, kind, item) {
       : svg(ICON("check")).size(12).flex_none().text_color(color))
     .child(v_flex().flex_1().min_w(0).gap(3)
       .child(div().truncate().text_size(11.5).text_color(t.foreground).child(item.title))
-      .child(div().truncate().text_size(9.5).text_color(color).child([kind === "blocked" ? "Demande ton intervention" : "Terminée " + ago(item.at), item.project].filter(Boolean).join(" · "))))
-    .when(kind === "done", el => el.child(iconButton("dismiss-" + item.terminal, "x", "Retirer de la liste", (_e, cx) => { dismissFinished(v, item.terminal); cx.notify(); }, 22)));
+      .child(div().truncate().text_size(9.5).text_color(color).child([kind === "blocked" ? "Needs your input" : "Finished " + ago(item.at), item.project].filter(Boolean).join(" · "))))
+    .when(kind === "done", el => el.child(iconButton("dismiss-" + item.terminal, "x", "Remove from list", (_e, cx) => { dismissFinished(v, item.terminal); cx.notify(); }, 22)));
 }
 
 function ago(at) {
   const m = Math.round((Date.now() - at) / 60000);
-  return m < 1 ? "à l’instant" : m < 60 ? `il y a ${m} min` : `il y a ${Math.round(m / 60)} h`;
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
 }
 
 function alertsSection(v) {
@@ -685,15 +685,15 @@ function alertsSection(v) {
   const done = v.finished;
   const total = blocked.length + done.length;
   return v_flex().id("section-alerts").flex_1().flex_grow(1).min_h(0).w_full().bg(t.background).border(1).border_color(t.border).rounded(3)
-    .child(sectionHeader("02", "À TON ATTENTION · ⌘K suivant", t.blocked, [
+    .child(sectionHeader("02", "NEEDS YOU · ⌘K next", t.blocked, [
       ...(done.length ? [div().id("clear-finished").px(5).h(21).flex().items_center().rounded(2).text_size(9).text_color(t.dim)
-        .cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip("Vider les tâches terminées")
-        .on_click((_e, cx) => { dismissFinished(v, null); cx.notify(); }).child("Vider")] : []),
+        .cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip("Clear finished tasks")
+        .on_click((_e, cx) => { dismissFinished(v, null); cx.notify(); }).child("Clear")] : []),
       countBadge(total, t.blocked)]))
     .child(v_flex().id("alert-scroll").flex_1().min_h(0).px(5).pt(5).pb(6).gap(4).overflow_y_scrollbar()
-      .when(!total, el => el.child(div().px(6).py(7).text_size(10.5).text_color(t.dim).child("Rien ne t’attend.")))
-      .when(blocked.length > 0, el => el.child(subHeader(`DEMANDES (${blocked.length})`, t.blocked)).children(blocked.map(b => alertRow(v, "blocked", b))))
-      .when(done.length > 0, el => el.child(subHeader(`TERMINÉES (${done.length})`, t.done)).children(done.map(d => alertRow(v, "done", d)))));
+      .when(!total, el => el.child(div().px(6).py(7).text_size(10.5).text_color(t.dim).child("Nothing waiting.")))
+      .when(blocked.length > 0, el => el.child(subHeader(`REQUESTS (${blocked.length})`, t.blocked)).children(blocked.map(b => alertRow(v, "blocked", b))))
+      .when(done.length > 0, el => el.child(subHeader(`FINISHED (${done.length})`, t.done)).children(done.map(d => alertRow(v, "done", d)))));
 }
 
 export function boardRender(v, cx) {
@@ -713,11 +713,11 @@ export function boardRender(v, cx) {
     .size_full().min_h(0).bg(t.chrome).px(10).pb(8).gap(8)
     .child(h_flex().h(40).flex_none().px(4).gap(3).items_center()
       .child(h_flex().mr(4).gap(2).items_center().child(div().w(2).h(11).bg(t.accent)).child(div().w(2).h(7).bg(t.accent + "70")))
-      .child(div().flex_1().text_size(10.5).font_semibold().text_color(t.foreground).child("ESPACE PROJETS"))
-      .child(iconButton("board-new", "folder-plus", "Nouveau projet · ⌘⇧N", () => openOverlay({ mod: "projets", kind: "dialog", width: 680, height: 470, props: { role: "jump", mode: "create" } })))
-      .child(iconButton("board-move", "git-compare", "Déplacer l’onglet actif vers un projet · ⌘⇧G", () => boardCommand(v, "move", { notify() {} })))
-      .child(iconButton("board-panel", "panel-right", "Fiche projet · ⌘I", () => run("layout.toggle", { id: "project-panel" })))
-      .child(iconButton("board-settings", "settings", "Réglages · ⌘,", () => run("app.settings"))))
+      .child(div().flex_1().text_size(10.5).font_semibold().text_color(t.foreground).child("PROJECTS"))
+      .child(iconButton("board-new", "folder-plus", "New project · ⌘⇧N", () => openOverlay({ mod: "projets", kind: "dialog", width: 680, height: 470, props: { role: "jump", mode: "create" } })))
+      .child(iconButton("board-move", "git-compare", "Move the active tab to a project · ⌘⇧G", () => boardCommand(v, "move", { notify() {} })))
+      .child(iconButton("board-panel", "panel-right", "Project card · ⌘I", () => run("layout.toggle", { id: "project-panel" })))
+      .child(iconButton("board-settings", "settings", "Settings · ⌘,", () => run("app.settings"))))
     .child(projectsSection(v))
     .child(alertsSection(v));
 }

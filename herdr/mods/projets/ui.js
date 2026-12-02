@@ -57,6 +57,6 @@ export function subHeader(title, color, right = []) {
 }
 
 export const MR_COLORS = { opened: "#268bd2", draft: "#93a1a1", merged: "#6c71c4", closed: "#dc322f", locked: "#93a1a1" };
-export const MR_LABELS = { opened: "OUVERTE", draft: "BROUILLON", merged: "FUSIONNÉE", closed: "FERMÉE", locked: "VERROUILLÉE" };
+export const MR_LABELS = { opened: "OPEN", draft: "DRAFT", merged: "MERGED", closed: "CLOSED", locked: "LOCKED" };
 export const NOTION_COLORS = { default: "#93a1a1", gray: "#93a1a1", brown: "#b58900", orange: "#cb4b16", yellow: "#b58900",
   green: "#859900", blue: "#268bd2", purple: "#6c71c4", pink: "#d33682", red: "#dc322f" };

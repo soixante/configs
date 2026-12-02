@@ -38,9 +38,9 @@ export default class AgentUsageHUD extends View {
     const snapshot = this.data[provider.id];
     const quota = mainWindow(snapshot, now);
     const filled = quota ? Math.ceil(this.rows * quota.used / 100) : 0;
-    const details = [provider.name, quota ? `${percent(quota.used)} % consommé · ${quota.label}` : "Mesure en attente",
+    const details = [provider.name, quota ? `${percent(quota.used)} % used · ${quota.label}` : "Waiting for a measurement",
       quota ? resetLabel(quota.resetsAt, now) : null, measurementLabel(snapshot, now),
-      this.error ? "Lecture interrompue · dernière mesure conservée" : null].filter(Boolean).join("\n");
+      this.error ? "Read interrupted · last measurement kept" : null].filter(Boolean).join("\n");
     return v_flex().id(`usage-bar-${provider.id}`).w(6).h_full().min_h(0).flex_none().justify_between()
       .tooltip(details).accessibility_label(details)
       .children(Array.from({ length: this.rows }, (_, index) => div().size(6).flex_none()

@@ -9,15 +9,15 @@ conversations, merge requests with pipeline and merge status, a Notion ticket, l
 
 ## What you see
 
-- **Left column** (310 px, `chrome` `#eee8d5`, 10 px padding): header "ESPACE PROJETS" with
-  buttons new project, move tab, toggle card, settings. Box **01 PROJETS · ⌘1** (weight 2,
+- **Left column** (310 px, `chrome` `#eee8d5`, 10 px padding): header "PROJECTS" with
+  buttons new project, move tab, toggle card, settings. Box **01 PROJECTS · ⌘1** (weight 2,
   `background` `#fdf6e3`, 1 px `border`, radius 3): tag filter chips ("Tous" + every tag),
   then one row per project: 2 px left border in its first tag's colour, status dot (spinner
-  when an agent works), name 12 px, tag chips 9 px, a 9.5 px meta line (agent count, "Aucun
+  when an agent works), name 12 px, tag chips 9 px, a 9.5 px meta line (agent count, "No
   terminal" when its space is gone), and on the right GitLab and Notion badges. A folded
-  "ARCHIVÉS (n)" section ends the list. Box **02 À TON ATTENTION · ⌘K** (weight 1): "DEMANDES"
-  (blocked agents, pulsing yellow `#b58900` square) then "TERMINÉES" (green check `#859900`,
-  "il y a 3 min", ×), with "Vider".
+  "ARCHIVED (n)" section ends the list. Box **02 NEEDS YOU · ⌘K next** (weight 1): "REQUESTS"
+  (blocked agents, pulsing yellow `#b58900` square) then "FINISHED" (green check `#859900`,
+  "3 min ago", ×), with "Clear".
 - **Tab bar** (44 px, `solarized-console` role `tabs`): numbered pills, program icon, status,
   + menu, Files / Changes toggles, project name on the right.
 - **Main** (`tab: active`): panes as cards, 32 px header (`solarized-console` role `pane`),
@@ -25,22 +25,22 @@ conversations, merge requests with pipeline and merge status, a Notion ticket, l
 - **Project card** (360 px, `chrome`, border, radius 3): status, name, rename / archive / hide
   buttons, folder · branch, tag chips with "+ tag" input; collapsible blocks AGENTS &
   CONVERSATIONS, MERGE REQUESTS, TICKET NOTION, LIENS · FIREFOX, CARNET DE NOTES (textarea).
-- Theme `solarized-light`; UI font Geist; terminal padding [14, 16].
+- Theme `solarized-light`; UI font Geist; terminal padding [14, 16]. All UI labels are in English.
 
 ## How it behaves
 
 - Selecting a project runs `space.select`: the centre shows only that space's tabs.
-- Agent status: working = spinner `#268bd2`; blocked = in DEMANDES; done (or working → idle)
-  = in TERMINÉES until dismissed, clicked, or the agent works again; idle = plain dot.
+- Agent status: working = spinner `#268bd2`; blocked = in REQUESTS; done (or working → idle)
+  = in FINISHED until dismissed, clicked, or the agent works again; idle = plain dot.
 - GitLab badge: open MR count; red if a pipeline failed, blue if running, green if all open
   MRs are `mergeable`, orange otherwise, grey when none open. Notion badge: ticket column in
-  the column's Notion colour. MR rows show "✗ Tests en échec : <jobs>" / "✓ Tests OK"… (click
-  opens the pipeline) and a merge badge from `detailed_merge_status` (À rebaser, Conflits…).
+  the column's Notion colour. MR rows show "✗ Tests failed : <jobs>" / "✓ Tests passed"… (click
+  opens the pipeline) and a merge badge from `detailed_merge_status` (Needs rebase, Conflicts…).
 - Toasts when a pipeline turns failed/success and when a Notion ticket changes column.
-- ⌘G dialog modes: projects (search name/tags/MRs/ticket, "Créer le projet « x »"), create,
+- ⌘G dialog modes: projects (search name/tags/MRs/ticket, "Create project “x”"), create,
   move (active tab or a given agent's tab, or a conversation's attachment), conversation
   (attach a saved Claude/Codex session), tag (toggle tags, pick colours).
-- Closing a space keeps the project ("Aucun terminal", click recreates the space). Only the
+- Closing a space keeps the project ("No terminal", click recreates the space). Only the
   Archive button archives; a space recreated with a closed project's name takes its card back.
 
 ## Built from
@@ -79,4 +79,4 @@ conversations, merge requests with pipeline and merge status, a Notion ticket, l
 - `hp tag x` in a project terminal adds `#x` to that project within a second.
 - A pasted MR URL shows its title, pipeline badge and merge badge after one refresh.
 - ⌘⇧G moves the active tab to another project and its agent keeps running.
-- ctrl-D on a project's last terminal leaves it listed as "Aucun terminal".
+- ctrl-D on a project's last terminal leaves it listed as "No terminal".

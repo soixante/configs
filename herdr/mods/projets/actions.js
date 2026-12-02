@@ -86,7 +86,7 @@ export function moveTab(tabId, targetSpaceId, cx) {
   const target = spaces().find(s => s.id === targetSpaceId);
   if (!source || !target || source.id === target.id) return;
   if (source.machine || target.machine) {
-    notify({ title: "Déplacement impossible", body: "Seuls les onglets de cette machine peuvent changer de projet.", level: "warning" });
+    notify({ title: "Cannot move", body: "Only tabs on this machine can change project.", level: "warning" });
     return;
   }
   const tab = source.tabs.find(t => t.id === tabId);

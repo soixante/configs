@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Attach things to the Herdr project you are in.
 
-  herdr-projet mr <url>              merge request GitLab
-  herdr-projet notion <url>          ticket Notion
-  herdr-projet link <url> [titre]    lien (ouvert dans Firefox depuis la fiche)
-  herdr-projet tag <tag> [tag…]      ajoute des tags
-  herdr-projet untag <tag> [tag…]    retire des tags
-  herdr-projet tags                  affiche les tags du projet
-  herdr-projet note <texte…>         ajoute une entrée datée au carnet
-  herdr-projet conversation <clé>    ex. claude:<session-id>
-  herdr-projet push                  après un push : suit la branche courante,
-                                     sa MR se rattache dès qu'elle existe
+  herdr-projet mr <url>              GitLab merge request or GitHub pull request
+  herdr-projet notion <url>          Notion ticket
+  herdr-projet link <url> [title]    link (opened in Firefox from the card)
+  herdr-projet tag <tag> [tag…]      add tags
+  herdr-projet untag <tag> [tag…]    remove tags
+  herdr-projet tags                  show the project's tags
+  herdr-projet note <text…>          add a dated entry to the notes
+  herdr-projet conversation <key>    e.g. claude:<session-id>
+  herdr-projet push                  after a push: follow the current branch,
+                                     its MR / PR is attached as soon as it exists
 
 The project is the Herdr space of the terminal you run it in
 ($HC_TERMINAL_ID), else --project <nom|id>, else --cwd / the current folder.
@@ -51,9 +51,9 @@ def main(argv):
             data = {"projects": []}
         for p in data["projects"]:
             if not p.get("closed") and (p.get("space") == space or p.get("name") == entry.get("project")):
-                print(p["name"] + " : " + (" ".join("#" + t for t in p.get("tags", [])) or "(aucun tag)"))
+                print(p["name"] + " : " + (" ".join("#" + t for t in p.get("tags", [])) or "(no tags)"))
                 return 0
-        print("Aucun projet pour ce terminal."); return 1
+        print("No project for this terminal."); return 1
     if args[:1] == ["push"]:
         def git(*a):
             r = subprocess.run(["git", *a], capture_output=True, text=True, timeout=5)

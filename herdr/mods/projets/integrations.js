@@ -37,8 +37,8 @@ async function glab(host, path) {
   if (r.code !== 0) {
     const text = (r.stderr || r.stdout || "").trim();
     const err = new Error(/401|invalid_token|expired/i.test(text)
-      ? `GitLab : jeton expiré — lance « glab auth login --hostname ${host} »`
-      : `GitLab (${host}) indisponible : ` + text.split("\n")[0].slice(0, 120));
+      ? `GitLab: token expired — run “glab auth login --hostname ${host}”`
+      : `GitLab (${host}) unavailable: ` + text.split("\n")[0].slice(0, 120));
     throw err;
   }
   return JSON.parse(r.stdout);
@@ -99,7 +99,7 @@ export async function notionPage(url, token) {
   const props = Object.entries(page.properties ?? {});
   for (const [, p] of props) if (p.type === "title") title = plain(p.title);
   const preferred = props.find(([name, p]) => p.type === "status" && p.status)
-    ?? props.find(([name, p]) => p.type === "select" && p.select && /statu|état|etat|stage|étape|colonne/i.test(name));
+    ?? props.find(([name, p]) => p.type === "select" && p.select && /statu|état|etat|stage|étape|colonne|column|state/i.test(name));
   if (preferred) {
     const v = preferred[1].status ?? preferred[1].select;
     status = v.name; statusColor = v.color;
@@ -131,8 +131,8 @@ async function gh(path) {
   if (token) headers.Authorization = "Bearer " + token;
   const res = await fetch("https://api.github.com/" + path, { headers });
   if (!res.ok) {
-    const hint = token ? "" : " — installe gh puis « gh auth login » (dépôts privés, plus de requêtes)";
-    throw new Error(`GitHub indisponible : HTTP ${res.status}` + (res.status === 403 && !token ? " (limite anonyme atteinte)" : "") + hint);
+    const hint = token ? "" : " — install gh, then “gh auth login” (private repos, higher limits)";
+    throw new Error(`GitHub unavailable: HTTP ${res.status}` + (res.status === 403 && !token ? " (anonymous rate limit reached)" : "") + hint);
   }
   return res.json();
 }

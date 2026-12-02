@@ -13,11 +13,11 @@ import { PROVIDERS } from "./conversations.js";
 import { ICON } from "./ui.js";
 
 const TITLES = {
-  projects: ["ALLER À UN PROJET", "Nom, tag, MR, ticket, dossier…"],
-  create: ["NOUVEAU PROJET", "Nom du projet…"],
-  move: ["DÉPLACER L’ONGLET ACTIF VERS…", "Projet de destination, ou un nouveau nom…"],
-  conversation: ["RATTACHER UNE CONVERSATION", "Titre, dossier, Claude, Codex…"],
-  tag: ["TAGS DU PROJET", "Tape un tag : ↵ l’ajoute, ou le retire s’il est déjà mis…"],
+  projects: ["GO TO A PROJECT", "Name, tag, MR, ticket, folder…"],
+  create: ["NEW PROJECT", "Project name…"],
+  move: ["MOVE THE ACTIVE TAB TO…", "Target project, or a new name…"],
+  conversation: ["ATTACH A CONVERSATION", "Title, folder, Claude, Codex…"],
+  tag: ["PROJECT TAGS", "Type a tag: ↵ adds it, or removes it if already set…"],
 };
 
 export function jumpInit(v, cx) {
@@ -53,7 +53,7 @@ function close(v) {
 
 function createRow(v) {
   const name = v.query.trim();
-  return name ? { key: "create", create: true, title: `Créer le projet « ${name} »`, context: "", name } : null;
+  return name ? { key: "create", create: true, title: `Create project “${name}”`, context: "", name } : null;
 }
 
 function results(v) {
@@ -162,20 +162,20 @@ function resultRow(v, row, on, cx) {
   let color = t.accent, title = row.title, detail = "";
   if (row.tag) {
     color = tagColor(row.tag);
-    detail = row.newTag ? "Nouveau tag" : (row.on ? "Mis sur ce projet · ↵ le retire" : "↵ l’ajoute") + ` · ${row.uses} projet${row.uses > 1 ? "s" : ""}`;
+    detail = row.newTag ? "New tag" : (row.on ? "On this project · ↵ removes it" : "↵ adds it") + ` · ${row.uses} project${row.uses > 1 ? "s" : ""}`;
     title = (row.on ? "✓ " : "") + row.title;
-  } else if (row.create) { color = t.done; detail = v.mode === "move" ? (v.moveConv ? "Nouveau projet, la conversation y est rattachée" : "Nouveau projet, puis l’onglet y est déplacé (agents compris, sans les couper)") : "Nouvel espace de travail, dans le dossier par défaut (projects/config.json)"; }
+  } else if (row.create) { color = t.done; detail = v.mode === "move" ? (v.moveConv ? "New project, the conversation is attached to it" : "New project, then the tab moves there (agents keep running)") : "New workspace, in the default folder (projects/config.json)"; }
   else if (row.conv) {
     const provider = PROVIDERS[row.conv.provider] ?? PROVIDERS.other;
     color = provider.color;
     const folder = (row.conv.cwd ?? "").replace(/\/$/, "").split("/").pop() || "~";
-    detail = [provider.label, folder, row.conv.live ? "Ouverte" : "Enregistrée", row.owner ? "dans " + row.owner : null].filter(Boolean).join(" · ");
+    detail = [provider.label, folder, row.conv.live ? "Open" : "Saved", row.owner ? "in " + row.owner : null].filter(Boolean).join(" · ");
   } else {
     const p = row.project;
     color = p.tags[0] ? tagColor(p.tags[0]) : t.accent;
     const open = p.mrs.filter(m => m.state === "opened" || m.state === "draft").length;
     detail = [p.tags.map(x => "#" + x).join(" "), open ? open + " MR ouverte" + (open > 1 ? "s" : "") : null,
-      p.notion?.status ? "Notion · " + p.notion.status : null, p.closed ? (p.archived ? "Archivé" : "Aucun terminal") + " · ↵ rouvre" : null].filter(Boolean).join(" · ") || (p.folder ?? "");
+      p.notion?.status ? "Notion · " + p.notion.status : null, p.closed ? (p.archived ? "Archived" : "No terminal") + " · ↵ reopens" : null].filter(Boolean).join(" · ") || (p.folder ?? "");
   }
   return h_flex().id("jump-" + row.key).h(50).flex_none().px(10).gap(10).items_center().rounded(3)
     .border_l(2).border_color(on ? color : color + "35").bg(on ? t.selected : t.background).hover(s => s.bg(t.hover)).cursor_pointer()
@@ -201,10 +201,10 @@ function swatches(tag) {
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => { cx.stop_propagation(); onClick(); });
   return h_flex().gap(4).items_center().flex_none()
-    .children(TAG_PALETTE.map((c, i) => dot(`sw-${tag}-${i}`, c, "Couleur de #" + tag, chosen === c, () => set(c))))
+    .children(TAG_PALETTE.map((c, i) => dot(`sw-${tag}-${i}`, c, "Color of #" + tag, chosen === c, () => set(c))))
     .child(div().id(`sw-${tag}-auto`).h(15).px(4).flex().flex_none().items_center().rounded(2).border(1)
       .border_color(chosen ? t.border : t.foreground).text_size(8.5).text_color(t.dim).cursor_pointer()
-      .tooltip("Couleur automatique (déduite du nom)").hover(s => s.bg(t.hover))
+      .tooltip("Automatic color (from the name)").hover(s => s.bg(t.hover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); set(null); }).child("auto"));
 }
@@ -214,7 +214,7 @@ export function jumpRender(v, cx) {
   const key = r[sel]?.key;
   if (key && v.scrolledKey !== key) { v.scrolledKey = key; v.scroll.scroll_to_item(sel); }
   const projectName = store().projects.find(x => x.space === spaces().find(s => s.active)?.id && !x.closed)?.name ?? "";
-  const title = v.mode === "tag" ? "TAGS DE « " + projectName.slice(0, 40) + " »" : v.mode === "move" && v.moveLabel ? "DÉPLACER « " + v.moveLabel.slice(0, 40) + " » VERS…" : TITLES[v.mode][0];
+  const title = v.mode === "tag" ? "TAGS OF “" + projectName.slice(0, 40) + "”" : v.mode === "move" && v.moveLabel ? "MOVE “" + v.moveLabel.slice(0, 40) + "” TO…" : TITLES[v.mode][0];
   return v_flex().id("projets-jump").track_focus(v.handle).size_full().min_h(0).p(16).gap(10).bg(t.popover).text_size(12)
     .on_key_down((e, cx) => {
       if (e.key === "escape") { cx.stop_propagation(); close(v); }
@@ -225,16 +225,16 @@ export function jumpRender(v, cx) {
       .child(div().w(2).h(12).bg(t.accent))
       .child(div().flex_1().text_size(13).font_semibold().text_color(t.foreground).child(title))
       .child(div().id("jump-close").px(5).py(3).text_size(10).text_color(t.dim).cursor_pointer().hover(s => s.bg(t.hover))
-        .on_click(() => close(v)).child("Échap")))
+        .on_click(() => close(v)).child("Esc")))
     .child(h_flex().h(42).flex_none().px(11).gap(9).items_center().rounded(3).border(1).border_color(t.accent).bg(t.background)
       .child(svg(ICON(v.mode === "create" ? "folder-plus" : "search")).size(15).text_color(t.accent))
       .child(Input.new(v.input).flex_1().h_full().text_size(13).text_color(t.foreground)))
     .child(v_flex().id("jump-results").flex_1().min_h(0).gap(4).overflow_y_scrollbar().track_scroll(v.scroll)
       .when(!r.length, el => el.child(div().p(12).text_size(12).text_color(t.dim)
-        .child(v.mode === "create" ? "Tape le nom du projet." : v.mode === "tag" ? "Tape le nom d’un tag." : "Aucun résultat.")))
+        .child(v.mode === "create" ? "Type the project name." : v.mode === "tag" ? "Type a tag name." : "No results.")))
       .children(r.map((row, i) => resultRow(v, row, i === sel, cx))))
     .child(h_flex().h(22).flex_none().pt(4).gap(12).items_center().border_t(1).border_color(t.border).text_size(10).text_color(t.dim)
-      .child(div().flex_1().child(r.length + " résultat" + (r.length > 1 ? "s" : "")))
+      .child(div().flex_1().child(r.length + " result" + (r.length !== 1 ? "s" : "")))
       .child(div().child("⌘T ↓  ⌘N ↑"))
-      .child(div().child(v.mode === "tag" ? "Entrée · ajouter / retirer   Échap · fermer" : "Entrée · valider")));
+      .child(div().child(v.mode === "tag" ? "Enter · add / remove   Esc · close" : "Enter · confirm")));
 }
