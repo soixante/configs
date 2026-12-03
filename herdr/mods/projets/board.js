@@ -299,6 +299,8 @@ function projectFor(entry, data) {
 }
 
 async function applyEntry(entry) {
+  // herdr-projet changed something remotely (a Notion ticket): resync now.
+  if (entry.action === "refresh") { requestRefresh(); return; }
   const data = store();
   const project = projectFor(entry, data);
   if (!project) { notify({ title: "herdr-projet", body: "No project found for: " + (entry.value ?? ""), level: "warning" }); return; }

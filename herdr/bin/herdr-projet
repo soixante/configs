@@ -12,14 +12,24 @@
   herdr-projet push                  after a push: follow the current branch,
                                      its MR / PR is attached as soon as it exists
 
+The project's Notion ticket:
+  herdr-projet notion                show the ticket (title, status, link)
+  herdr-projet notion status         list the possible statuses
+  herdr-projet notion status <name>  move the ticket (a few letters are enough)
+  herdr-projet notion set <property> <value>   set another select/status property
+  herdr-projet notion comment <text…>          comment on the ticket
+  herdr-projet notion open           open it in the browser
+
 The project is the Herdr space of the terminal you run it in
-($HC_TERMINAL_ID), else --project <nom|id>, else --cwd / the current folder.
-It only drops a JSON file in ~/.config/herdr-app/projects/inbox/; the
-Projets sidebar applies it (and shows a toast).
+($HC_TERMINAL_ID), else --project <name|id>, else --cwd / the current folder.
+Attaching only drops a JSON file in ~/.config/herdr-app/projects/inbox/; the
+Projets sidebar applies it (and shows a toast). Notion commands call the
+Notion API with the token in ~/.config/herdr-app/projects/notion-token.
 """
-import json, os, pathlib, subprocess, sys, time, uuid
+import json, os, pathlib, re, subprocess, sys, time, unicodedata, urllib.error, urllib.request, uuid
 
 ACTIONS = {"mr", "notion", "link", "tag", "untag", "note", "conversation", "push"}
+HOME = pathlib.Path(os.environ.get("HERDR_APP_HOME", pathlib.Path.home() / ".config/herdr-app"))
 
 
 def space_of(terminal):
@@ -28,7 +38,168 @@ def space_of(terminal):
         return (json.loads(out).get("labels") or {}).get("herdr.space")
     except Exception:
         return None
+
+
+def current_project(entry):
+    """The project this terminal (or --project / --space) belongs to, from projets.json."""
+    terminal = os.environ.get("HC_TERMINAL_ID")
+    space = entry.get("space") or (space_of(terminal) if terminal else None)
+    try:
+        data = json.loads((HOME / "projects/projets.json").read_text())
+    except Exception:
+        return None
+    wanted = entry.get("project")
+    for p in data.get("projects", []):
+        if p.get("closed"):
+            continue
+        if (wanted and wanted in (p.get("id"), p.get("name"))) or (not wanted and p.get("space") == space):
+            return p
     return None
+
+
+def drop(entry):
+    inbox = HOME / "projects/inbox"
+    inbox.mkdir(parents=True, exist_ok=True)
+    name = f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}"
+    tmp = inbox / (name + ".tmp")
+    tmp.write_text(json.dumps(entry, ensure_ascii=False))
+    tmp.rename(inbox / (name + ".json"))
+
+
+# ---------- Notion ----------
+
+def page_id(url):
+    text = (url or "").replace("-", "")
+    m = re.search(r"[?&]p=([0-9a-f]{32})", text, re.I)
+    if m:
+        return m.group(1).lower()
+    path = re.split(r"[?#]", text)[0]
+    m = re.search(r"([0-9a-f]{32})$", path, re.I) or re.search(r"([0-9a-f]{32})", path, re.I)
+    return m.group(1).lower() if m else None
+
+
+def notion(method, path, body=None):
+    token_file = HOME / "projects/notion-token"
+    if not token_file.exists():
+        raise SystemExit("No Notion token: put an internal integration token in " + str(token_file))
+    req = urllib.request.Request("https://api.notion.com/v1/" + path, method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"Authorization": "Bearer " + token_file.read_text().strip(), "Notion-Version": "2022-06-28",
+                 "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            message = json.loads(e.read()).get("message", "")
+        except Exception:
+            message = ""
+        hint = " (share the page with your integration: ••• → Connections)" if e.code in (403, 404) else ""
+        hint = " (the integration needs the “Insert comments” capability)" if e.code == 403 and "comment" in path else hint
+        raise SystemExit(f"Notion: HTTP {e.code} {message}{hint}")
+
+
+def plain(rich):
+    return "".join(r.get("plain_text", "") for r in rich or []).strip()
+
+
+def fold(text):
+    """Lower case, no accents, no emoji: what people type."""
+    text = unicodedata.normalize("NFKD", text or "")
+    text = "".join(c for c in text if not unicodedata.combining(c) and (c.isalnum() or c.isspace() or c in "/()-_.'"))
+    return " ".join(text.lower().split())
+
+
+def status_property(page):
+    """Same rule as the Projets card: a status property, else a select named like a status."""
+    props = list(page.get("properties", {}).items())
+    for name, p in props:
+        if p["type"] == "status":
+            return name, p
+    for name, p in props:
+        if p["type"] == "select" and re.search(r"statu|état|etat|stage|étape|colonne|column|state", name, re.I):
+            return name, p
+    return None, None
+
+
+def options(page, name, prop):
+    db = notion("GET", "databases/" + page["parent"]["database_id"]) if page.get("parent", {}).get("database_id") else None
+    schema = (db or {}).get("properties", {}).get(name) or {}
+    return [o["name"] for o in schema.get(prop["type"], {}).get("options", [])]
+
+
+def choose(value, names):
+    want = fold(value)
+    for test in (lambda n: fold(n) == want, lambda n: fold(n).startswith(want), lambda n: want in fold(n)):
+        hits = [n for n in names if test(n)]
+        if len(hits) == 1:
+            return hits[0]
+        if len(hits) > 1:
+            raise SystemExit(f"“{value}” matches several values: " + ", ".join(hits))
+    raise SystemExit(f"No value matches “{value}”. Possible: " + ", ".join(names))
+
+
+def property_by_name(page, wanted):
+    for name, p in page.get("properties", {}).items():
+        if fold(name) == fold(wanted) or fold(name).startswith(fold(wanted)):
+            return name, p
+    raise SystemExit(f"No property “{wanted}”. Properties: " + ", ".join(page.get("properties", {})))
+
+
+def set_value(page, name, prop, value):
+    if prop["type"] not in ("status", "select"):
+        raise SystemExit(f"“{name}” is a {prop['type']} property: only status and select are supported.")
+    target = choose(value, options(page, name, prop))
+    notion("PATCH", "pages/" + page["id"], {"properties": {name: {prop["type"]: {"name": target}}}})
+    return target
+
+
+def notion_command(args, entry):
+    project = current_project(entry)
+    if not project:
+        raise SystemExit("No project for this terminal (use --project <name>).")
+    ticket = project.get("notion") or {}
+    pid = page_id(ticket.get("url"))
+    if not pid:
+        raise SystemExit(f"“{project['name']}” has no Notion ticket: herdr-projet notion <url>")
+    page = notion("GET", "pages/" + pid)
+    title = next((plain(p["title"]) for p in page["properties"].values() if p["type"] == "title"), "") or "(untitled)"
+    name, prop = status_property(page)
+    current = ((prop or {}).get(prop["type"]) or {}).get("name") if prop else None
+    sub = args[0] if args else ""
+
+    if sub in ("", "show"):
+        print(f"{title}\n{name or 'Status'}: {current or '—'}\n{page.get('url')}")
+    elif sub == "open":
+        subprocess.run(["open", page.get("url") or ticket["url"]])
+    elif sub in ("status", "move", "state"):
+        if not prop:
+            raise SystemExit("This ticket has no status property.")
+        if len(args) == 1:
+            for o in options(page, name, prop):
+                print(("→ " if o == current else "  ") + o)
+            return 0
+        target = set_value(page, name, prop, " ".join(args[1:]))
+        print(f"{title}: {current or '—'} → {target}")
+        drop({"action": "refresh", "space": project["space"]})
+    elif sub == "set":
+        if len(args) < 3:
+            raise SystemExit("Usage: herdr-projet notion set <property> <value>")
+        pname, pprop = property_by_name(page, args[1])
+        value = pprop.get(pprop["type"])
+        before = value.get("name") if isinstance(value, dict) else None
+        target = set_value(page, pname, pprop, " ".join(args[2:]))
+        print(f"{title}: {pname} {before or '—'} → {target}")
+        drop({"action": "refresh", "space": project["space"]})
+    elif sub == "comment":
+        text = " ".join(args[1:]).strip()
+        if not text:
+            raise SystemExit("Usage: herdr-projet notion comment <text>")
+        notion("POST", "comments", {"parent": {"page_id": page["id"]}, "rich_text": [{"type": "text", "text": {"content": text}}]})
+        print(f"Comment added to “{title}”.")
+    else:
+        raise SystemExit("Unknown notion command. See: herdr-projet")
+    return 0
 
 
 def main(argv):
@@ -41,19 +212,14 @@ def main(argv):
             i += 2
         else:
             args.append(argv[i]); i += 1
+    if args[:1] == ["notion"] and (len(args) == 1 or not re.match(r"https?://", args[1])):
+        return notion_command(args[1:], entry)
     if args[:1] == ["tags"]:
-        terminal = os.environ.get("HC_TERMINAL_ID")
-        space = space_of(terminal) if terminal else None
-        home = pathlib.Path(os.environ.get("HERDR_APP_HOME", pathlib.Path.home() / ".config/herdr-app"))
-        try:
-            data = json.loads((home / "projects/projets.json").read_text())
-        except Exception:
-            data = {"projects": []}
-        for p in data["projects"]:
-            if not p.get("closed") and (p.get("space") == space or p.get("name") == entry.get("project")):
-                print(p["name"] + " : " + (" ".join("#" + t for t in p.get("tags", [])) or "(no tags)"))
-                return 0
-        print("No project for this terminal."); return 1
+        p = current_project(entry)
+        if not p:
+            print("No project for this terminal."); return 1
+        print(p["name"] + " : " + (" ".join("#" + t for t in p.get("tags", [])) or "(no tags)"))
+        return 0
     if args[:1] == ["push"]:
         def git(*a):
             r = subprocess.run(["git", *a], capture_output=True, text=True, timeout=5)
@@ -78,12 +244,7 @@ def main(argv):
         if space:
             entry["space"] = space
     entry.setdefault("cwd", os.getcwd())
-    inbox = pathlib.Path(os.environ.get("HERDR_APP_HOME", pathlib.Path.home() / ".config/herdr-app")) / "projects/inbox"
-    inbox.mkdir(parents=True, exist_ok=True)
-    name = f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}"
-    tmp = inbox / (name + ".tmp")
-    tmp.write_text(json.dumps(entry, ensure_ascii=False))
-    tmp.rename(inbox / (name + ".json"))
+    drop(entry)
     return 0
 
 

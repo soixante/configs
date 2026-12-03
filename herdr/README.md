@@ -74,6 +74,13 @@ hp tag front urgent     # ajoute des tags      hp untag urgent
 hp mr <url>             # rattache une MR      hp notion <url>   hp link <url> [titre]
 hp note "texte"         # ajoute une note datée au carnet
 hp push                 # suit la branche courante : sa MR se rattache dès qu'elle existe
+
+hp notion               # ticket Notion du projet : titre, colonne, lien
+hp notion status        # colonnes possibles (→ = actuelle)
+hp notion status recette          # déplace le ticket (quelques lettres suffisent)
+hp notion set priorité important  # autre propriété de type statut / sélection
+hp notion comment "MR prête"      # commentaire (capacité « Insert comments »)
+hp notion open          # ouvre le ticket dans le navigateur
 ```
 
 Avec `--zshrc`, `git push` et `glab mr create` lancent `hp push` tout seuls dans les
