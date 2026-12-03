@@ -449,6 +449,19 @@ function orient(v) {
   if (next) run("layout.set", { layout: next });
 }
 
+function newTab(cx) {
+  const space = spaces().find(s => s.active);
+  cx.spawn(async () => {
+    let folder = null;
+    try {
+      const raw = String(JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}").dossier_terminaux ?? "").trim();
+      if (raw) folder = raw === "~" ? home() : raw.replace(/^~\//, home() + "/");
+      if (folder && (space?.machine || (await exec("test", ["-d", folder])).code !== 0)) folder = null;
+    } catch { folder = null; }
+    run("tab.new", { ...(space ? { space: space.id } : {}), ...(folder ? { folder } : {}) });
+  });
+}
+
 function attentionNext(v) {
   const items = attentionItems(v);
   if (!items.length) { notify({ title: "Nothing waiting", body: "No requests or finished tasks.", level: "info", timeout: 2000 }); return; }
@@ -501,6 +514,9 @@ export function boardCommand(v, command, cx) {
     const id = shared("projets.jump-open");
     if (id) { closeOverlay(id); setShared("projets.jump-open", null); }
     else openOverlay({ mod: "projets", kind: "dialog", width: 680, height: 470, props: { role: "jump", mode: command === "move" ? "move" : "projects" } });
+  } else if (command === "new-tab") {
+    // ⌘T: a new terminal tab in projects/config.json "dossier_terminaux" (local spaces).
+    newTab(cx);
   } else if (command === "attention-next") {
     attentionNext(v);
   } else if (command === "tag") {

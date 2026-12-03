@@ -1,4 +1,5 @@
 {
   "dossier_par_defaut": "~",
-  "gitlab_host": "gitlab.cube.clubic.com"
+  "gitlab_host": "gitlab.cube.clubic.com",
+  "dossier_terminaux": ""
 }

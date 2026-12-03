@@ -172,7 +172,7 @@ export default class SolarizedConsole extends View {
             .when(Boolean(tab.status), el => el.child(this.status(tab.status)))
             .when(tab.active, el => el.child(this.button(`console-tab-close-${tab.id}`, "mods/pane/close.svg", "Close the tab", () => run("tab.close", { id: tab.id }))));
         })))
-      .child(this.button("console-new", "mods/workspace-chrome/plus.svg", "New agent or terminal", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+      .child(this.button("console-new", "mods/workspace-chrome/plus.svg", "New agent or terminal", () => openOverlay({ mod: "new-menu-projets", kind: "popup", width: 250, height: 512 })))
       .children(["files", "changes"].filter(id => panels.includes(id)).map(id => this.button(`console-${id}`,
         id === "files" ? "mods/files/file.svg" : "mods/changes/changes.svg", id === "files" ? "Files" : "Changes", () => {
           if (!panel?.hidden && body?.active === id) run("layout.hide", { id: "panel" });

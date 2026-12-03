@@ -46,6 +46,7 @@ libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a lai
 | Raccourci | Action |
 |---|---|
 | `⌘G` | aller à un projet (nom, tag, MR, ticket…) ou le créer |
+| `⌘T` | nouveau terminal (dans `dossier_terminaux` si réglé) |
 | `⌘⇧N` | nouveau projet (dossier : `projects/config.json` → `dossier_par_defaut`) |
 | `⌘⇧G` | déplacer l'onglet actif vers un projet, sans couper ses agents |
 | `⌘E` | tags du projet, et leur couleur |
@@ -60,6 +61,8 @@ libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a lai
 - Fiche de droite : agents et conversations (reprise d'une conversation enregistrée en un
   clic, déplacement vers un autre projet), MR avec tests et statut de fusion, ticket Notion,
   liens (ouverts dans Firefox), notes.
+- Dossier des nouveaux onglets (`⌘T` et menu +) : `projects/config.json` → `dossier_terminaux`
+  (ex. `"~/Clubic"`). Vide : comportement de Herdr (dossier du terminal actif).
 - Fenêtre en portrait (largeur < 0,9 × hauteur) : la fiche passe en bas, sur toute la largeur
   de la fenêtre (la colonne de gauche raccourcit), et s'affiche sur deux colonnes. Retour
   automatique au-delà de 1,1.
@@ -93,5 +96,5 @@ MR, tickets, liens), `notes/`, `config.json`, `notion-token`. Rien de tout ça n
 dans ce dépôt.
 
 Désinstaller : supprimer `layouts/projets.*`, `mods/projets`, `mods/solarized-console`,
-`mods/solarized-toast`, `mods/agent-usage-hud` (si `--jauges`), `projects/`, le lien `~/.local/bin/herdr-projet`, et le bloc
+`mods/solarized-toast`, `mods/new-menu-projets`, `mods/agent-usage-hud` (si `--jauges`), `projects/`, le lien `~/.local/bin/herdr-projet`, et le bloc
 `herdr-projet` du `.zshrc`.

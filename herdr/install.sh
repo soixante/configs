@@ -25,7 +25,7 @@ command -v python3 >/dev/null || { echo "python3 est requis."; exit 1; }
 # 1. Rien ne doit déjà exister sous ces noms.
 conflicts=()
 for p in layouts/projets.json layouts/projets.svg themes/solarized-light.json \
-         mods/projets mods/solarized-console mods/solarized-toast; do
+         mods/projets mods/solarized-console mods/solarized-toast mods/new-menu-projets; do
   if [ -e "$HOME_APP/$p" ]; then conflicts+=("$HOME_APP/$p"); fi
 done
 if [ $JAUGES = 1 ] && [ -e "$HOME_APP/mods/agent-usage-hud" ]; then conflicts+=("$HOME_APP/mods/agent-usage-hud"); fi
@@ -39,7 +39,7 @@ mkdir -p "$HOME_APP/layouts" "$HOME_APP/themes" "$HOME_APP/mods" \
          "$HOME_APP/projects/bin" "$HOME_APP/projects/notes" "$HOME_APP/projects/inbox"
 cp "$SRC/layouts/projets.json" "$SRC/layouts/projets.svg" "$HOME_APP/layouts/"
 cp "$SRC/themes/solarized-light.json" "$HOME_APP/themes/"
-cp -R "$SRC/mods/projets" "$SRC/mods/solarized-console" "$SRC/mods/solarized-toast" "$HOME_APP/mods/"
+cp -R "$SRC/mods/projets" "$SRC/mods/solarized-console" "$SRC/mods/solarized-toast" "$SRC/mods/new-menu-projets" "$HOME_APP/mods/"
 [ -e "$HOME_APP/projects/config.json" ] || cp "$SRC/projects/config.json" "$HOME_APP/projects/"
 cp "$SRC/bin/herdr-projet" "$HOME_APP/projects/bin/" && chmod +x "$HOME_APP/projects/bin/herdr-projet"
 mkdir -p "$BIN"
@@ -103,7 +103,7 @@ fi
 
 # 6. Vérification.
 if command -v herdr-app >/dev/null; then
-  mods="projets solarized-console solarized-toast"
+  mods="projets solarized-console solarized-toast new-menu-projets"
   if [ $JAUGES = 1 ]; then mods="$mods agent-usage-hud"; fi
   for m in $mods; do herdr-app check "$HOME_APP/mods/$m" | tail -1; done
 fi
