@@ -2,12 +2,12 @@
 // merge requests, Notion ticket, links, free notes.
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState, Textarea, TextareaState } from "gpui-base";
-import { agents, spaces, theme, run, openOverlay, checking, shared, readTextFile, notify, home } from "herdr";
+import { agents, spaces, theme, run, openOverlay, checking, shared, setShared, readTextFile, notify, home } from "herdr";
 import { normalizeTag, parseMrUrl, isUrl, linkTitle, tagColor, mrRef, isGithubMr } from "./store.js";
 import { store, mutateProject, notesPath, saveText, openUrl, resumeArgv, goToAgent, CATALOG, GITLAB } from "./actions.js";
 import { taskTitle } from "./model.js";
 import { PROVIDERS } from "./conversations.js";
-import { iconButton, statusMark, tagChip, subHeader, MR_COLORS, MR_LABELS, NOTION_COLORS, ICON } from "./ui.js";
+import { iconButton, statusMark, tagChip, subHeader, MR_COLORS, MR_LABELS, NOTION_COLORS, ICON, notionStatusColor } from "./ui.js";
 import { requestRefresh, archiveProject } from "./board.js";
 
 export function panelInit(v, cx) {
@@ -64,7 +64,7 @@ export function panelInit(v, cx) {
   v.saveNotes = () => {
     if (!v.notesFor || !v.notesDirty || checking()) return;
     v.notesDirty = false;
-    saveText(notesPath(v.notesFor), v.notes.value());
+    saveText(notesPath(v.notesFor), v.notes.value()).then(() => setShared("projets.notes-saved", Date.now()));
   };
   v.loadNotes = (id, cx) => {
     if (id !== v.notesFor) v.saveNotes();
@@ -213,7 +213,7 @@ function mrBlock(v, p) {
 
 function notionBlock(v, p) {
   const t = theme(), n = p.notion, hasToken = shared("projets.notion-token");
-  const color = NOTION_COLORS[n?.statusColor] ?? t.muted;
+  const color = n ? notionStatusColor(n.status, n.statusColor) : t.muted;
   const content = n ? [
     itemRow("notion-ticket", { color, mark: svg(ICON("file-text")).size(13).flex_none().text_color(color),
       title: n.title ?? "Notion ticket", detail: n.error ? "Cannot read: " + n.error

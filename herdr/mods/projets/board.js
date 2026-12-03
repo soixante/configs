@@ -12,7 +12,7 @@ import { CATALOG, GITLAB, store, persist, mutate, storePath, notesPath, saveText
 import { conversationGroups } from "./conversations.js";
 import { taskTitle } from "./model.js";
 import { repoOf, glabHosts, isGithub, githubToken, githubBranchPulls, githubPull, myMergeRequests, branchMergeRequests, mergeRequest, failedJobs, notionToken, notionPage } from "./integrations.js";
-import { iconButton, statusMark, tagChip, sectionHeader, countBadge, subHeader, ICON, NOTION_COLORS } from "./ui.js";
+import { iconButton, statusMark, tagChip, sectionHeader, countBadge, subHeader, ICON, NOTION_COLORS, notionStatusColor } from "./ui.js";
 
 const FINISHED = "finished-v1";
 
@@ -51,6 +51,15 @@ export function boardInit(v, cx) {
 
 // ---------- background work ----------
 
+async function loadNoteCounts(v) {
+  const counts = {};
+  for (const p of store().projects) {
+    const text = (await readTextFile(notesPath(p.id)).catch(() => null)) ?? "";
+    counts[p.id] = text.split(/\n\s*\n/).filter(x => x.trim()).length;
+  }
+  v.noteCounts = counts;
+}
+
 async function loadCatalog(v) {
   try {
     const roots = terminals().filter(t => t.state === "live").map(t => ({ address: t.address, pid: t.pid, foregroundPid: t.foreground?.pid }));
@@ -58,6 +67,7 @@ async function loadCatalog(v) {
     if (r.code === 0) v.catalog = JSON.parse(r.stdout).conversations ?? [];
   } catch {}
   attachConversations(v);
+  await loadNoteCounts(v);
 }
 
 function refreshCatalog(v, cx) {
@@ -606,16 +616,8 @@ function projectRow(v, p, liveSpace) {
   const keyboard = v.handle.is_focused();
   const active = keyboard ? p.space === v.selected : Boolean(liveSpace?.active);
   const status = liveSpace?.status ?? null;
-  const agentCount = agents().filter(a => a.space === p.space).length;
-  const openMrs = p.mrs.filter(m => m.state === "opened" || m.state === "draft").length;
   const lead = p.tags[0] ? tagColor(p.tags[0]) : t.accent;
-  const meta = [
-    agentCount ? agentCount + (agentCount > 1 ? " agents" : " agent") : null,
-
-    p.archived ? "Archived" + (p.closedAt ? " " + frDate(p.closedAt) : "") : p.closed ? "No terminal · click to reopen" : null,
-    p.closed && p.conversations.length ? p.conversations.length + " conv." : null,
-  ].filter(Boolean).join(" · ") || (liveSpace?.branch ?? (p.folder || "").split("/").pop() ?? "");
-  return h_flex().id("project-" + p.id).w_full().min_w(0).px(8).py(8).gap(8).flex_none().items_center().rounded(2)
+  return v_flex().id("project-" + p.id).w_full().min_w(0).px(8).py(7).gap(5).flex_none().rounded(2)
     .border_l(2).border_color(active ? lead : lead + "50").when(active, el => el.bg(t.selected))
     .cursor_pointer().hover(s => s.bg(t.hover))
     .on_click((e, cx) => {
@@ -624,18 +626,42 @@ function projectRow(v, p, liveSpace) {
       else openProject(p);
       cx.notify();
     })
-    .child(p.closed ? div().size(6).flex_none().rounded_full().border(1).border_color(t.dim) : statusMark(status))
-    .child(v_flex().flex_1().min_w(0).gap(4)
-      .child(div().truncate().text_size(12).text_color(p.closed ? t.muted : t.foreground).child(p.name))
-      .when(p.tags.length > 0, el => el.child(h_flex().gap(3).overflow_hidden()
-        .children(p.tags.slice(0, 4).map(tag => tagChip(`row-tag-${p.id}-${tag}`, tag, { small: true, active: v.filter.includes(tag) })))))
-      .child(div().truncate().text_size(9.5).text_color(t.dim).child(meta)))
-    .when(p.closed && !p.archived, el => el.child(iconButton("archive-" + p.id, "archive", "Archive this project", () => archiveProject(p), 22)))
-    .when(!p.closed && Boolean(liveSpace?.active), el => el.child(iconButton("archive-" + p.id, "archive", "Archive this project (closes its terminals, keeps its card)", () => archiveProject(p), 22)))
-    .child(links(p))
-    .when(Boolean(p.archived), el => el.child(iconButton("forget-" + p.id, "x", "Forget this project (its notes stay on disk)", () =>
-      mutate(d => { d.projects = d.projects.filter(x => x.id !== p.id); }), 22)))
+    // 1. status · name · GitLab / GitHub / Notion marks · actions
+    .child(h_flex().w_full().min_w(0).gap(7).items_center()
+      .child(p.closed ? div().size(6).flex_none().rounded_full().border(1).border_color(t.dim) : statusMark(status))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(p.closed ? t.muted : t.foreground).child(p.name))
+      .child(links(p))
+      .when(p.closed && !p.archived, el => el.child(iconButton("archive-" + p.id, "archive", "Archive this project", () => archiveProject(p), 20)))
+      .when(!p.closed && Boolean(liveSpace?.active), el => el.child(iconButton("archive-" + p.id, "archive", "Archive this project (closes its terminals, keeps its card)", () => archiveProject(p), 20)))
+      .when(Boolean(p.archived), el => el.child(iconButton("forget-" + p.id, "x", "Forget this project (its notes stay on disk)", () =>
+        mutate(d => { d.projects = d.projects.filter(x => x.id !== p.id); }), 20))))
+    // 2. counts: agents, terminals, notes, links (or why it is closed)
+    .child(counts(v, p))
+    // 3. tags
+    .when(p.tags.length > 0, el => el.child(h_flex().gap(3).flex_wrap()
+      .children(p.tags.map(tag => tagChip(`row-tag-${p.id}-${tag}`, tag, { small: true, active: v.filter.includes(tag) })))))
     .tooltip(p.name + (p.folder ? "\n" + p.folder : "") + (p.closed ? (p.archived ? "\nArchived" : "\nNo terminal left") + " · click to reopen (conversations can be resumed from the card)" : "\nDouble-click · rename"));
+}
+
+function counts(v, p) {
+  const t = theme();
+  if (p.closed) {
+    const text = (p.archived ? "Archived" + (p.closedAt ? " " + frDate(p.closedAt) : "") : "No terminal · click to reopen")
+      + (p.conversations.length ? ` · ${p.conversations.length} conv.` : "");
+    return div().truncate().text_size(9.5).text_color(t.dim).child(text);
+  }
+  const tabIds = new Set(spaces().find(s => s.id === p.space)?.tabs.map(x => x.id) ?? []);
+  const agentSet = new Set(agents().filter(a => a.space === p.space).map(a => a.address));
+  const terminalsCount = panes().filter(x => tabIds.has(x.tab) && x.terminal && !agentSet.has(x.terminal)).length;
+  const notes = v.noteCounts?.[p.id] ?? 0;
+  const item = (id, icon, n, label) => h_flex().id(id).gap(3).flex_none().items_center()
+    .text_color(n ? t.muted : t.border).tooltip(`${n} ${label}${n === 1 ? "" : "s"}`)
+    .child(svg(icon).size(11)).child(div().text_size(9.5).child(String(n)));
+  return h_flex().gap(10).items_center()
+    .child(item("cnt-agents-" + p.id, "mods/projets/bot.svg", agentSet.size, "agent"))
+    .child(item("cnt-terms-" + p.id, "mods/workspace-chrome/terminal.svg", terminalsCount, "terminal"))
+    .child(item("cnt-notes-" + p.id, "mods/workspace-chrome/file-text.svg", notes, "note"))
+    .child(item("cnt-links-" + p.id, "mods/projets/link.svg", p.links.length, "link"));
 }
 
 function frDate(at) {
@@ -663,15 +689,15 @@ function links(p) {
     const ready = open.length && open.every(m => m.mergeStatus === "mergeable");
     const color = !open.length ? t.dim : failed ? "#dc322f" : running ? "#268bd2" : ready ? "#859900" : "#cb4b16";
     items.push(mark(provider + "-" + p.id, icon, color, String(open.length),
-      `${name} : ${open.length} ${unit} ouverte${open.length > 1 ? "s" : ""} sur ${all.length}` +
+      `${name}: ${open.length} open ${unit}${open.length === 1 ? "" : "s"} of ${all.length}` +
       (failed ? `\n${failed} with failing tests` : running ? "\nTests running" : ready ? "\nAll mergeable" : "")));
   }
   if (p.notion) {
-    const color = NOTION_COLORS[p.notion.statusColor] ?? t.muted;
-    items.push(mark("nt-" + p.id, "notion", color, p.notion.status ?? "",
-      "Notion : " + (p.notion.title ?? "ticket") + (p.notion.status ? "\nColonne : " + p.notion.status : "")));
+    const color = notionStatusColor(p.notion.status, p.notion.statusColor);
+    items.push(mark("nt-" + p.id, "notion", color, "",
+      "Notion: " + (p.notion.title ?? "ticket") + (p.notion.status ? "\nStatus: " + p.notion.status : p.notion.error ? "\n" + p.notion.error : "")));
   }
-  return v_flex().gap(3).flex_none().items_end().children(items);
+  return h_flex().gap(3).flex_none().items_center().children(items);
 }
 
 function mrSummary(p) {
@@ -789,6 +815,11 @@ export function boardRender(v, cx) {
     }
   }
   trackFinished(v);
+  const saved = shared("projets.notes-saved");
+  if (saved && saved !== v.notesSavedSeen && !checking()) {
+    v.notesSavedSeen = saved;
+    cx.spawn(async cx => { await loadNoteCounts(v); cx.notify(); });
+  }
   const order = [...agents().filter(a => a.status === "blocked"), ...agents().filter(a => a.status !== "blocked")].map(a => a.address);
   setAgentOrder(order);
   orient(v);

@@ -60,3 +60,17 @@ export const MR_COLORS = { opened: "#268bd2", draft: "#93a1a1", merged: "#6c71c4
 export const MR_LABELS = { opened: "OPEN", draft: "DRAFT", merged: "MERGED", closed: "CLOSED", locked: "LOCKED" };
 export const NOTION_COLORS = { default: "#93a1a1", gray: "#93a1a1", brown: "#b58900", orange: "#cb4b16", yellow: "#b58900",
   green: "#859900", blue: "#268bd2", purple: "#6c71c4", pink: "#d33682", red: "#dc322f" };
+
+// A Notion status colour: the column's own colour when it has one, else one
+// read from its name (done → green, review / to push → yellow, in progress /
+// sprint → blue, bug / blocked → red, backlog / to do → grey).
+export function notionStatusColor(status, notionColor) {
+  if (notionColor && notionColor !== "default" && NOTION_COLORS[notionColor]) return NOTION_COLORS[notionColor];
+  const s = String(status ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (!s) return "#93a1a1";
+  if (/bug|block|bloqu|urgent|incident/.test(s)) return "#dc322f";
+  if (/done|termin|fini|trash|clos|closed|livr|shipped|archiv|annul|cancel/.test(s)) return "#859900";
+  if (/valid|recette|review|relecture|qa|test|to push|deploy|prod|merge|attente|wait/.test(s)) return "#b58900";
+  if (/progress|cours|doing|sprint|dev|wip|started|actif/.test(s)) return "#268bd2";
+  return "#93a1a1";
+}
