@@ -459,15 +459,20 @@ function orient(v) {
   if (next) run("layout.set", { layout: next });
 }
 
+// A folder from projects/config.json, "~" expanded, only if it exists here.
+async function configFolder(key) {
+  try {
+    const raw = String(JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}")[key] ?? "").trim();
+    if (!raw) return null;
+    const folder = raw === "~" ? home() : raw.replace(/^~\//, home() + "/");
+    return (await exec("test", ["-d", folder])).code === 0 ? folder : null;
+  } catch { return null; }
+}
+
 function newTab(cx) {
   const space = spaces().find(s => s.active);
   cx.spawn(async () => {
-    let folder = null;
-    try {
-      const raw = String(JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}").dossier_terminaux ?? "").trim();
-      if (raw) folder = raw === "~" ? home() : raw.replace(/^~\//, home() + "/");
-      if (folder && (space?.machine || (await exec("test", ["-d", folder])).code !== 0)) folder = null;
-    } catch { folder = null; }
+    const folder = space?.machine ? null : await configFolder("dossier_terminaux");
     run("tab.new", { ...(space ? { space: space.id } : {}), ...(folder ? { folder } : {}) });
   });
 }
@@ -512,7 +517,9 @@ export function openProject(p) {
   if (!p) return;
   if (!p.closed) { run("space.select", { id: p.space }); return; }
   mutate(d => { const x = d.projects.find(y => y.id === p.id); x.pendingReopen = true; });
-  run("space.new", { name: p.name, folder: p.folder || undefined });
+  // The sidebar reopens it: it reads the terminals folder first.
+  setShared("projets.request", { kind: "reopen", id: p.id, at: Date.now() });
+  run("projets.request");
 }
 
 export function boardCommand(v, command, cx) {
@@ -560,20 +567,21 @@ function handleRequest(v, cx) {
     });
     return;
   }
+  if (req.kind === "reopen") {
+    const p = store().projects.find(x => x.id === req.id);
+    if (!p) return;
+    cx.spawn(async () => {
+      const folder = (await configFolder("dossier_terminaux")) ?? (p.folder || null);
+      run("space.new", { name: p.name, ...(folder ? { folder } : {}) });
+    });
+    return;
+  }
   if (req.kind !== "create") return;
   const known = new Set(spaces().map(s => s.id));
   cx.spawn(async cx => {
-    // Default folder from projects/config.json ("dossier_par_defaut"); no prompt.
-    let folder = null;
-    try {
-      const conf = JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}");
-      const raw = String(conf.dossier_par_defaut ?? "").trim();
-      if (raw) folder = raw === "~" ? home() : raw.replace(/^~\//, home() + "/");
-      if (folder && (await exec("test", ["-d", folder])).code !== 0) {
-        notify({ title: "Default folder not found", body: folder + " · project created in your home folder", level: "warning" });
-        folder = home();
-      }
-    } catch { folder = null; }
+    // Where its first terminal starts: projects/config.json "dossier_terminaux",
+    // else "dossier_par_defaut", else Herdr's default. No prompt.
+    const folder = (await configFolder("dossier_terminaux")) ?? (await configFolder("dossier_par_defaut"));
     run("space.new", { name: req.name, ...(folder ? { folder } : {}), focus: !req.moveTab && !req.attachConversation });
     if (!req.moveTab && !req.attachConversation) return;
     let tries = 0;

@@ -61,8 +61,9 @@ libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a lai
 - Fiche de droite : agents et conversations (reprise d'une conversation enregistrée en un
   clic, déplacement vers un autre projet), MR avec tests et statut de fusion, ticket Notion,
   liens (ouverts dans Firefox), notes.
-- Dossier des nouveaux onglets (`⌘T` et menu +) : `projects/config.json` → `dossier_terminaux`
-  (ex. `"~/Clubic"`). Vide : comportement de Herdr (dossier du terminal actif).
+- Dossier des nouveaux terminaux : `projects/config.json` → `dossier_terminaux` (ex. `"~/Clubic"`).
+  Vaut pour `⌘T`, le menu +, le premier terminal d'un nouveau projet et un projet rouvert.
+  Vide : `dossier_par_defaut` pour un nouveau projet, sinon le comportement de Herdr.
 - Fenêtre en portrait (largeur < 0,9 × hauteur) : la fiche passe en bas, sur toute la largeur
   de la fenêtre (la colonne de gauche raccourcit), et s'affiche sur deux colonnes. Retour
   automatique au-delà de 1,1.
