@@ -60,6 +60,8 @@ libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a lai
 - Fiche de droite : agents et conversations (reprise d'une conversation enregistrée en un
   clic, déplacement vers un autre projet), MR avec tests et statut de fusion, ticket Notion,
   liens (ouverts dans Firefox), notes.
+- Fenêtre en portrait (largeur < 0,9 × hauteur) : la fiche passe sous les terminaux, qui
+  prennent toute la largeur, et s'affiche sur deux colonnes. Retour automatique au-delà de 1,1.
 - Archiver : bouton de la fiche (ferme les terminaux, garde la fiche). Fermer le dernier
   terminal n'archive pas : le projet reste listé « No terminal ».
 

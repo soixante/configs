@@ -4,7 +4,7 @@
 // Notion, and applies hook entries dropped in projects/inbox/.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, panes, spaces, terminals, focused, theme, run, openOverlay, closeOverlay, setAgentOrder, checking, exec,
+import { agents, panes, spaces, terminals, focused, layout, theme, run, openOverlay, closeOverlay, setAgentOrder, checking, exec,
   appHome, shared, setShared, readTextFile, watchFolder, window as appWindow, notify, home } from "herdr";
 import * as fs from "fs/promises";
 import { parseStore, syncWithSpaces, allTags, tagColor, parseMrUrl, mrRef, isGithubMr, parseRemote, isUrl, linkTitle, normalizeTag, GENERIC_BRANCHES } from "./store.js";
@@ -383,6 +383,40 @@ function attentionItems(v) {
 }
 
 // ⌘K: go to the next item after the one shown, wrapping around.
+// Portrait windows: the project card goes under the terminals (work-body
+// becomes a column) and the terminals take the full width. The window size is
+// read from this sidebar's height and the tab bar's width (solarized-console).
+function findNode(node, id) {
+  if (!node || typeof node !== "object") return null;
+  if (node.id === id) return node;
+  for (const child of node.children ?? []) { const found = findNode(child, id); if (found) return found; }
+  return null;
+}
+
+function orient(v) {
+  if (checking() || !v.boardSize) return;
+  const tabs = shared("console.tabs-width");
+  if (!tabs) return;
+  const width = v.boardSize.width + tabs + 28, height = v.boardSize.height;
+  if (height < 200) return;
+  const tree = layout();
+  const body = findNode(tree, "work-body");
+  if (!body) return;
+  const portraitNow = body.type === "column";
+  const ratio = width / height;
+  const want = ratio < 0.9 ? true : ratio > 1.1 ? false : portraitNow;
+  if (want === portraitNow || Date.now() - (v.orientedAt ?? 0) < 1500) return;
+  v.orientedAt = Date.now();
+  const next = JSON.parse(JSON.stringify(tree));
+  const nb = findNode(next, "work-body"), card = findNode(next, "project-panel");
+  nb.type = want ? "column" : "row";
+  if (card) {
+    card.size = { px: want ? Math.max(300, Math.min(700, Math.round(height * 0.32))) : 360 };
+    card.max = want ? 900 : 560;
+  }
+  run("layout.set", { layout: next });
+}
+
 function attentionNext(v) {
   const items = attentionItems(v);
   if (!items.length) { notify({ title: "Nothing waiting", body: "No requests or finished tasks.", level: "info", timeout: 2000 }); return; }
@@ -709,7 +743,9 @@ export function boardRender(v, cx) {
   trackFinished(v);
   const order = [...agents().filter(a => a.status === "blocked"), ...agents().filter(a => a.status !== "blocked")].map(a => a.address);
   setAgentOrder(order);
+  orient(v);
   return v_flex().id("projets-board").track_focus(v.handle).on_key_down((e, cx) => key(v, e, cx))
+    .on_size_change((size, cx) => { v.boardSize = size; orient(v); })
     .size_full().min_h(0).bg(t.chrome).px(10).pb(8).gap(8)
     .child(h_flex().h(40).flex_none().px(4).gap(3).items_center()
       .child(h_flex().mr(4).gap(2).items_center().child(div().w(2).h(11).bg(t.accent)).child(div().w(2).h(7).bg(t.accent + "70")))

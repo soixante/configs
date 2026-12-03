@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, agents, focused, theme, run, props, openOverlay, shared, layout, home, nextCommand, checking, notify } from "herdr";
+import { spaces, panes, agents, focused, theme, run, props, openOverlay, shared, setShared, layout, home, nextCommand, checking, notify } from "herdr";
 import { nextAttentionTarget } from "./attention.js";
 
 function find(node, id) {
@@ -135,7 +135,12 @@ export default class SolarizedConsole extends View {
     const panels = shared("workspace.panels") ?? [];
     const root = layout();
     const panel = find(root, "panel"), body = find(root, "panel-body");
-    return h_flex().size_full().min_w(0).px(12).gap(6).items_center().bg(t.chrome).border_b(1).border_color(t.border)
+    // The tab bar spans the work area: publish its width so the Projets
+    // sidebar can tell portrait windows from landscape ones.
+    return h_flex().id("console-tabs-root").on_size_change((size) => {
+        if (Math.abs((shared("console.tabs-width") ?? 0) - size.width) > 4) setShared("console.tabs-width", Math.round(size.width));
+      })
+      .size_full().min_w(0).px(12).gap(6).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       .child(h_flex().id("console-tab-scroll").h_full().flex_1().min_w(0).items_center().gap(5)
         .overflow_x_scrollbar().track_scroll(this.scroll)

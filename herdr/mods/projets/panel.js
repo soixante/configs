@@ -258,7 +258,10 @@ export function panelRender(v, cx) {
   }
   if (!space || !p) return v_flex().size_full().bg(t.chrome).p(14).child(div().text_size(11).text_color(t.dim).child("No active project."));
   const folder = space.folder?.startsWith(home()) ? "~" + space.folder.slice(home().length) : space.folder;
+  // Wide and short (under the terminals in a portrait window): two columns.
+  const wide = (v.panelSize?.width ?? 0) > 720 && (v.panelSize?.width ?? 0) > (v.panelSize?.height ?? 0) * 1.4;
   return v_flex().id("projets-panel").size_full().min_h(0).bg(t.chrome)
+    .on_size_change((size, cx) => { v.panelSize = size; cx.notify(); })
     .child(v_flex().px(12).pt(10).pb(8).gap(6).flex_none().border_b(1).border_color(t.border)
       .child(h_flex().gap(7).items_center()
         .child(statusMark(space.status, 7))
@@ -272,10 +275,19 @@ export function panelRender(v, cx) {
       .child(h_flex().gap(4).flex_wrap().items_center()
         .children(p.tags.map(tag => tagChip("panel-tag-" + tag, tag, { onRemove: () => mutateProject(p.id, x => { x.tags = x.tags.filter(y => y !== tag); }) })))
         .child(Input.new(v.tagInput).w(80).h(20).px(5).rounded(2).border(1).border_color(t.border).bg(t.background).text_size(10).text_color(t.foreground))))
-    .child(v_flex().id("panel-scroll").flex_1().min_h(0).px(8).py(8).gap(10).overflow_y_scrollbar()
+    .when(!wide, el => el.child(v_flex().id("panel-scroll").flex_1().min_h(0).px(8).py(8).gap(10).overflow_y_scrollbar()
       .child(agentsBlock(v, p, space))
       .child(mrBlock(v, p))
       .child(notionBlock(v, p))
       .child(linksBlock(v, p))
-      .child(notesBlock(v, p)));
+      .child(notesBlock(v, p))))
+    .when(wide, el => el.child(h_flex().flex_1().min_h(0).items_start()
+      .child(v_flex().id("panel-scroll-left").flex_1().h_full().min_w(0).px(8).py(8).gap(10).overflow_y_scrollbar()
+        .child(agentsBlock(v, p, space))
+        .child(mrBlock(v, p)))
+      .child(div().w(1).h_full().bg(t.border))
+      .child(v_flex().id("panel-scroll-right").flex_1().h_full().min_w(0).px(8).py(8).gap(10).overflow_y_scrollbar()
+        .child(notionBlock(v, p))
+        .child(linksBlock(v, p))
+        .child(notesBlock(v, p)))));
 }
