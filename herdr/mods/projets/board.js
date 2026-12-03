@@ -393,28 +393,58 @@ function findNode(node, id) {
   return null;
 }
 
+function removeNode(node, id) {
+  if (!node?.children) return null;
+  const at = node.children.findIndex(c => c?.id === id);
+  if (at >= 0) return node.children.splice(at, 1)[0];
+  for (const child of node.children) { const found = removeNode(child, id); if (found) return found; }
+  return null;
+}
+
+// Landscape: [sidebar | work (tabs, main + card) | gauge].
+// Portrait:  root column = [top row: sidebar | work | gauge] over the card,
+//            which then spans the whole window width.
+function compose(tree, portrait, height) {
+  const next = JSON.parse(JSON.stringify(tree));
+  const card = removeNode(next, "project-panel");
+  if (!card) return null;
+  const top = (next.children ?? []).find(c => c?.id === "top");
+  if (top) next.children = [...top.children, ...next.children.filter(c => c !== top)];
+  const body = findNode(next, "work-body");
+  if (!body) return null;
+  body.type = "row";
+  if (portrait) {
+    card.size = { px: Math.max(300, Math.min(700, Math.round(height * 0.3))) };
+    card.max = 900;
+    next.type = "column";
+    next.children = [{ id: "top", type: "row", divider: next.divider, resizable: false, children: next.children }, card];
+  } else {
+    card.size = { px: 360 };
+    card.max = 560;
+    next.type = "row";
+    body.children.push(card);
+  }
+  return next;
+}
+
 function orient(v) {
   if (checking() || !v.boardSize) return;
   const tabs = shared("console.tabs-width");
   if (!tabs) return;
-  const width = v.boardSize.width + tabs + 28, height = v.boardSize.height;
-  if (height < 200) return;
   const tree = layout();
-  const body = findNode(tree, "work-body");
-  if (!body) return;
-  const portraitNow = body.type === "column";
+  if (!findNode(tree, "work-body") || !findNode(tree, "project-panel")) return;
+  const portraitNow = tree.type === "column" && Boolean(findNode(tree, "top"));
+  const legacy = findNode(tree, "work-body").type === "column";
+  // In portrait the sidebar no longer spans the window: add the card's height back.
+  const cardHeight = portraitNow ? (findNode(tree, "project-panel").size?.px ?? 0) : 0;
+  const width = v.boardSize.width + tabs + 28, height = v.boardSize.height + cardHeight;
+  if (height < 200) return;
   const ratio = width / height;
   const want = ratio < 0.9 ? true : ratio > 1.1 ? false : portraitNow;
-  if (want === portraitNow || Date.now() - (v.orientedAt ?? 0) < 1500) return;
+  if ((want === portraitNow && !legacy) || Date.now() - (v.orientedAt ?? 0) < 1500) return;
   v.orientedAt = Date.now();
-  const next = JSON.parse(JSON.stringify(tree));
-  const nb = findNode(next, "work-body"), card = findNode(next, "project-panel");
-  nb.type = want ? "column" : "row";
-  if (card) {
-    card.size = { px: want ? Math.max(300, Math.min(700, Math.round(height * 0.32))) : 360 };
-    card.max = want ? 900 : 560;
-  }
-  run("layout.set", { layout: next });
+  const next = compose(tree, want, height);
+  if (next) run("layout.set", { layout: next });
 }
 
 function attentionNext(v) {
