@@ -7,7 +7,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, panes, spaces, terminals, focused, layout, theme, run, openOverlay, closeOverlay, setAgentOrder, checking, exec,
   appHome, shared, setShared, readTextFile, watchFolder, window as appWindow, notify, home } from "herdr";
 import * as fs from "fs/promises";
-import { parseStore, syncWithSpaces, allTags, tagColor, parseMrUrl, mrRef, isGithubMr, parseRemote, isUrl, linkTitle, normalizeTag, GENERIC_BRANCHES } from "./store.js";
+import { parseStore, syncWithSpaces, allTags, tagColor, parseMrUrl, mrRef, isGithubMr, ownBranches, claimBranch, releaseBranch, validBranch, parseRemote, isUrl, linkTitle, normalizeTag, GENERIC_BRANCHES } from "./store.js";
 import { CATALOG, GITLAB, store, persist, mutate, storePath, notesPath, saveText, moveTab, goToAgent } from "./actions.js";
 import { conversationGroups } from "./conversations.js";
 import { taskTitle } from "./model.js";
@@ -239,12 +239,12 @@ async function refreshGitlab() {
   }
   // Each project's own branch: its open MRs / PRs in every repo belong to it.
   const byProjectBranch = [];
-  for (const p of data.projects.filter(p => !p.closed && p.branch)) {
+  for (const p of data.projects.filter(p => !p.closed)) for (const branch of ownBranches(p)) {
     for (const host of hosts) {
-      try { for (const mr of await gitlabBranchMRs(host, p.branch)) byProjectBranch.push({ project: p.id, mr }); } catch {}
+      try { for (const mr of await gitlabBranchMRs(host, branch)) byProjectBranch.push({ project: p.id, mr }); } catch {}
     }
     if (githubDue && !githubError) {
-      try { for (const mr of await githubBranchSearch(p.branch)) byProjectBranch.push({ project: p.id, mr }); } catch (e) { githubError = e.message; }
+      try { for (const mr of await githubBranchSearch(branch)) byProjectBranch.push({ project: p.id, mr }); } catch (e) { githubError = e.message; }
     }
   }
   for (const { mr } of byProjectBranch) if (!mine.some(m => m.url === mr.url)) mine.push(mr);
@@ -426,6 +426,12 @@ async function applyEntry(entry) {
       p.branches = (p.branches ?? []).filter(b => !(b.host === repo.host && b.path === repo.path && b.branch === value));
       p.branches.unshift({ ...repo, branch: value, at: Date.now() });
       p.branches = p.branches.slice(0, 20);
+    } else if (entry.action === "branch-add") {
+      if (!validBranch(value)) return false;
+      const from = claimBranch(d, p.id, value);
+      if (from) notify({ title: p.name, body: `Branch ${value} moved from “${from}”`, level: "info", timeout: 4000 });
+    } else if (entry.action === "branch-rm") {
+      if (!releaseBranch(d, p.id, value)) return false;
     } else if (entry.action === "conversation") {
       for (const o of d.projects) o.conversations = o.conversations.filter(k => k !== value);
       p.conversations.unshift(value);
@@ -435,8 +441,9 @@ async function applyEntry(entry) {
   if (entry.action === "push") { requestRefresh(); return; }
   notify({ title: project.name, body: { mr: "Merge request attached", notion: "Notion ticket attached", link: "Link added",
     tag: "Tags added: " + value.split(/[\s,]+/).map(t => "#" + normalizeTag(t)).join(" "),
+    "branch-add": "Branch attached: " + value, "branch-rm": "Branch detached: " + value,
     untag: "Tags removed: " + value.split(/[\s,]+/).map(t => "#" + normalizeTag(t)).join(" "), conversation: "Conversation attached" }[entry.action] ?? "Updated", level: "success", timeout: 2500 });
-  if (entry.action === "mr" || entry.action === "notion") requestRefresh();
+  if (["mr", "notion", "branch-add"].includes(entry.action)) requestRefresh();
 }
 
 // ---------- finished tasks ----------
@@ -679,7 +686,7 @@ function handleRequest(v, cx) {
         syncWithSpaces(d, spaces());
         const p = d.projects.find(x => x.space === created.id && !x.closed);
         if (!p) return false;
-        if (req.branch) p.branch = req.branch;
+        if (req.branch) claimBranch(d, p.id, req.branch);
         if (req.notion) p.notion = { url: req.notion, title: null };
         for (const tag of tags) if (!p.tags.includes(tag)) p.tags.push(tag);
       });

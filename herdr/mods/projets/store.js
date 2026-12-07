@@ -89,6 +89,40 @@ export function allTags(store) {
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
 }
 
+// A project's own branches: every MR / PR opened from one of them belongs to
+// it. A branch belongs to one project at most. (Older data: a single "branch".)
+export function ownBranches(p) {
+  return p?.ownBranches ?? (p?.branch ? [p.branch] : []);
+}
+
+export function validBranch(name) {
+  const b = String(name ?? "").trim();
+  return Boolean(b) && !/[\s~^:?*\[\\]|\.\.|\/\/|^\/|\/$|\.lock$/.test(b);
+}
+
+// Give `branch` to project `id`, taking it from any other project.
+// Returns the name of the project it was taken from, if any.
+export function claimBranch(data, id, branch) {
+  let from = null;
+  for (const p of data.projects) {
+    const list = ownBranches(p);
+    delete p.branch;
+    if (p.id === id) p.ownBranches = list.includes(branch) ? list : [...list, branch];
+    else if (list.includes(branch)) { p.ownBranches = list.filter(b => b !== branch); from = p.name; }
+    else p.ownBranches = list;
+  }
+  return from;
+}
+
+export function releaseBranch(data, id, branch) {
+  const p = data.projects.find(x => x.id === id);
+  if (!p) return false;
+  const list = ownBranches(p);
+  delete p.branch;
+  p.ownBranches = list.filter(b => b !== branch);
+  return list.length !== p.ownBranches.length;
+}
+
 // "Ajout d'un composant" → "feat/ajout-d-un-composant"
 export function branchSlug(name, prefix = "feat/") {
   const slug = String(name ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()

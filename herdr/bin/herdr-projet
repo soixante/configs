@@ -12,6 +12,12 @@
   herdr-projet push                  after a push: follow the current branch,
                                      its MR / PR is attached as soon as it exists
 
+The project's own branches (their MRs / PRs always join the project):
+  herdr-projet branch                list them
+  herdr-projet branch add [name]     attach a branch (default: the current git branch);
+                                     taken from another project if it had it
+  herdr-projet branch rm <name>      detach a branch
+
 The project's Notion ticket:
   herdr-projet notion                show the ticket (title, status, link)
   herdr-projet notion status         list the possible statuses
@@ -214,6 +220,28 @@ def main(argv):
             args.append(argv[i]); i += 1
     if args[:1] == ["notion"] and (len(args) == 1 or not re.match(r"https?://", args[1])):
         return notion_command(args[1:], entry)
+    if args[:1] == ["branch"]:
+        p = current_project(entry)
+        if not p:
+            print("No project for this terminal."); return 1
+        sub = args[1] if len(args) > 1 else "list"
+        if sub in ("list", "ls"):
+            owned = p.get("ownBranches") or ([p["branch"]] if p.get("branch") else [])
+            print(p["name"] + " : " + (" ".join(owned) or "(no branch)"))
+            return 0
+        if sub not in ("add", "rm", "remove"):
+            print("Usage: herdr-projet branch [add [name] | rm <name>]"); return 2
+        name = " ".join(args[2:]).strip()
+        if not name and sub == "add":
+            r = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True, timeout=5)
+            name = r.stdout.strip()
+            if not name:
+                print("Not on a git branch here: give a name."); return 1
+        if not name:
+            print("Usage: herdr-projet branch rm <name>"); return 2
+        drop({"action": "branch-add" if sub == "add" else "branch-rm", "value": name, "space": p["space"]})
+        print(("Attaching " if sub == "add" else "Detaching ") + name + " → " + p["name"])
+        return 0
     if args[:1] == ["tags"]:
         p = current_project(entry)
         if not p:

@@ -6,7 +6,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { theme, props, shared, setShared, run, closeOverlay, openOverlay, checking, spaces, focused } from "herdr";
-import { search, tagColor, normalizeTag, TAG_PALETTE } from "./store.js";
+import { search, tagColor, normalizeTag, TAG_PALETTE, ownBranches } from "./store.js";
 import { store, mutate, mutateProject, CATALOG } from "./actions.js";
 import { openProject } from "./board.js";
 import { PROVIDERS } from "./conversations.js";
@@ -84,7 +84,7 @@ function results(v) {
   if (v.mode === "move") projects = projects.filter(p => !p.closed && p.space !== active);
   const rows = projects.map(p => ({
     key: p.id, project: p, title: p.name,
-    context: [p.tags.map(t => "#" + t).join(" "), p.branch, p.folder, p.notion?.title, p.notion?.status, ...p.mrs.map(m => `${m.title ?? ""} !${m.iid} ${m.branch ?? ""}`)].join(" "),
+    context: [p.tags.map(t => "#" + t).join(" "), ownBranches(p).join(" "), p.folder, p.notion?.title, p.notion?.status, ...p.mrs.map(m => `${m.title ?? ""} !${m.iid} ${m.branch ?? ""}`)].join(" "),
     boost: p.closed ? -5 : p.space === active ? 0 : 6,
   }));
   const found = search(rows, v.query);

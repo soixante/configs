@@ -57,9 +57,10 @@ libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a lai
 | `⌘⇧T` | renommer le projet |
 
 - **Un projet = un espace Herdr** : changer de projet n'affiche que ses onglets.
-- **Branche du projet** (formulaire de création ou fiche) : toute MR / PR ouverte depuis cette
-  branche, dans n'importe quel dépôt, rejoint le projet et quitte les projets qui l'avaient
-  seulement devinée. Préfixes proposés : `projects/config.json` → `prefixe_branche` (`feat/`) et `prefixe_fix` (`fix/`).
+- **Branches du projet** : toute MR / PR ouverte depuis l'une d'elles, dans n'importe quel dépôt,
+  rejoint le projet et quitte les projets qui l'avaient seulement devinée. Une branche
+  n'appartient qu'à un projet. Pour les rattacher : formulaire de création, fiche (champ
+  « + branch » et suggestions « Seen here » en un clic), ou `hp branch add` dans un terminal. Préfixes proposés : `projects/config.json` → `prefixe_branche` (`feat/`) et `prefixe_fix` (`fix/`).
 - Colonne de gauche : projets (filtre par tags, badges GitLab / Notion), puis
   **NEEDS YOU** : demandes des agents (REQUESTS) et tâches terminées (FINISHED).
 - Fiche de droite : agents et conversations (reprise d'une conversation enregistrée en un
@@ -82,6 +83,10 @@ hp tag front urgent     # ajoute des tags      hp untag urgent
 hp mr <url>             # rattache une MR      hp notion <url>   hp link <url> [titre]
 hp note "texte"         # ajoute une note datée au carnet
 hp push                 # suit la branche courante : sa MR se rattache dès qu'elle existe
+
+hp branch               # branches du projet
+hp branch add           # rattache la branche git courante (ou : hp branch add <nom>)
+hp branch rm <nom>      # la détache
 
 hp notion               # ticket Notion du projet : titre, colonne, lien
 hp notion status        # colonnes possibles (→ = actuelle)

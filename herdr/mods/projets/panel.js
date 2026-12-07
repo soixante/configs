@@ -2,9 +2,9 @@
 // merge requests, Notion ticket, links, free notes.
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState, Textarea, TextareaState } from "gpui-base";
-import { agents, spaces, theme, run, openOverlay, checking, shared, setShared, readTextFile, notify, home } from "herdr";
-import { normalizeTag, parseMrUrl, isUrl, linkTitle, tagColor, mrRef, isGithubMr } from "./store.js";
-import { store, mutateProject, notesPath, saveText, openUrl, resumeArgv, goToAgent, CATALOG, GITLAB } from "./actions.js";
+import { agents, panes, spaces, theme, run, openOverlay, checking, shared, setShared, readTextFile, notify, home } from "herdr";
+import { normalizeTag, parseMrUrl, isUrl, linkTitle, tagColor, mrRef, isGithubMr, ownBranches, claimBranch, releaseBranch, validBranch, GENERIC_BRANCHES } from "./store.js";
+import { store, mutate, mutateProject, notesPath, saveText, openUrl, resumeArgv, goToAgent, CATALOG, GITLAB } from "./actions.js";
 import { taskTitle } from "./model.js";
 import { PROVIDERS } from "./conversations.js";
 import { iconButton, statusMark, tagChip, subHeader, MR_COLORS, MR_LABELS, NOTION_COLORS, ICON, notionStatusColor } from "./ui.js";
@@ -17,19 +17,19 @@ export function panelInit(v, cx) {
     return s;
   };
   v.tagInput = field("+ tag", value => v.addTag(value));
-  v.branchInput = InputState.new({ placeholder: "Project branch: its MRs / PRs join the project" });
-  v.branchInput.on("submit", (_e, cx) => { v.saveBranch(); cx.notify(); });
-  v.branchInput.on("blur", (_e, cx) => { v.saveBranch(); cx.notify(); });
-  v.branchFor = null;
-  v.saveBranch = () => {
-    const p = v.project(), branch = v.branchInput.value().trim();
-    if (!p || branch === (p.branch ?? "")) return;
-    if (branch && /[\s~^:?*\[\\]|\.\.|\/\/|^\/|\/$|\.lock$/.test(branch)) {
-      notify({ title: "Invalid branch name", body: branch, level: "warning" }); v.branchInput.set_value(p.branch ?? ""); return;
-    }
-    mutateProject(p.id, x => { if (branch) x.branch = branch; else delete x.branch; });
+  v.branchInput = InputState.new({ placeholder: "+ branch" });
+  v.branchInput.on("submit", (_e, cx) => { v.addBranch(v.branchInput.value()); v.branchInput.set_value(""); cx.notify(); });
+  // Claim a branch for this project (taken from another project if needed).
+  v.addBranch = name => {
+    const p = v.project(), branch = String(name ?? "").trim();
+    if (!p || !branch) return;
+    if (!validBranch(branch)) { notify({ title: "Invalid branch name", body: branch, level: "warning" }); return; }
+    let from = null;
+    mutate(d => { from = claimBranch(d, p.id, branch); });
+    if (from) notify({ title: p.name, body: `Branch ${branch} moved from “${from}”`, level: "info", timeout: 4000 });
     requestRefresh();
   };
+  v.removeBranch = branch => { const p = v.project(); if (p) mutate(d => releaseBranch(d, p.id, branch)); };
   v.mrInput = field("GitLab MR or GitHub PR URL…", value => v.addMr(value));
   v.notionInput = field("Paste the Notion ticket URL…", value => v.setNotion(value));
   v.linkInput = field("Paste a link (Firefox, doc, Figma…)", value => v.addLink(value));
@@ -259,6 +259,45 @@ function notesBlock(v, p) {
   ]);
 }
 
+// Branches the project already touched but does not own yet: its MRs, its
+// recent pushes, its terminals. One click claims them.
+function branchSuggestions(p, space) {
+  const owned = new Set(ownBranches(p));
+  const owner = new Map(store().projects.flatMap(x => ownBranches(x).map(b => [b, x.name])));
+  const tabIds = new Set(space.tabs.map(x => x.id));
+  const seen = [
+    ...p.mrs.filter(m => m.state === "opened" || m.state === "draft").map(m => m.branch),
+    ...(p.branches ?? []).filter(b => Date.now() - b.at < 30 * 86400000).map(b => b.branch),
+    ...panes().filter(x => tabIds.has(x.tab)).map(x => x.branch),
+  ];
+  return [...new Set(seen)].filter(b => b && !owned.has(b) && !GENERIC_BRANCHES.has(b)).slice(0, 8)
+    .map(b => ({ branch: b, owner: owner.get(b) ?? null }));
+}
+
+function branchesRow(v, p, space) {
+  const t = theme(), owned = ownBranches(p), suggestions = branchSuggestions(p, space);
+  const chip = (id, label, color, opts) => h_flex().id(id).h(20).px(6).gap(4).flex_none().items_center().rounded(2)
+    .border(1).border_color(color + (opts.dashed ? "40" : "70")).bg(opts.dashed ? t.background : color + "14")
+    .text_size(10).text_color(opts.dashed ? t.muted : t.foreground)
+    .when(Boolean(opts.tooltip), el => el.tooltip(opts.tooltip))
+    .when(Boolean(opts.onClick), el => el.cursor_pointer().hover(s => s.bg(color + "22"))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { opts.onClick(); cx.notify(); }))
+    .child(opts.dashed ? "+ " + label : label)
+    .when(Boolean(opts.onRemove), el => el.child(div().id(id + "-x").text_color(t.dim).hover(s => s.text_color(t.blocked))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); opts.onRemove(); cx.notify(); }).child("×")));
+  return v_flex().gap(4)
+    .child(h_flex().gap(4).flex_wrap().items_center()
+      .child(svg(ICON("git-branch")).size(12).flex_none().text_color(owned.length ? t.accent : t.dim))
+      .children(owned.map(b => chip("own-" + b, b, t.accent, { tooltip: "MRs / PRs from this branch join the project", onRemove: () => v.removeBranch(b) })))
+      .child(Input.new(v.branchInput).w(130).h(20).px(5).rounded(2).border(1).border_color(t.border).bg(t.background).text_size(10).text_color(t.foreground)))
+    .when(suggestions.length > 0, el => el.child(h_flex().gap(4).flex_wrap().items_center()
+      .child(div().text_size(9).text_color(t.dim).child("Seen here:"))
+      .children(suggestions.map(s => chip("sug-" + s.branch, s.branch, s.owner ? t.blocked : t.dim, {
+        dashed: true, onClick: () => v.addBranch(s.branch),
+        tooltip: s.owner ? `Owned by “${s.owner}” · click to move it here` : "Click to attach this branch" })))));
+}
+
 export function panelRender(v, cx) {
   const t = theme();
   const space = spaces().find(s => s.active);
@@ -270,7 +309,7 @@ export function panelRender(v, cx) {
     v.loadNotes(p?.id ?? null, cx);
   }
   if (!space || !p) return v_flex().size_full().bg(t.chrome).p(14).child(div().text_size(11).text_color(t.dim).child("No active project."));
-  if (v.branchFor !== p.id) { v.branchFor = p.id; v.branchInput.set_value(p.branch ?? ""); }
+
   const folder = space.folder?.startsWith(home()) ? "~" + space.folder.slice(home().length) : space.folder;
   // Wide and short (under the terminals in a portrait window): two columns.
   const wide = (v.panelSize?.width ?? 0) > 720 && (v.panelSize?.width ?? 0) > (v.panelSize?.height ?? 0) * 1.4;
@@ -286,10 +325,7 @@ export function panelRender(v, cx) {
         .child(iconButton("panel-archive", "archive", "Archive the project (closes its terminals, keeps its card)", () => archiveProject(p), 22))
         .child(iconButton("panel-close", "x", "Hide the card · ⌘I", () => run("layout.hide", { id: "project-panel" }), 22)))
       .child(div().truncate().text_size(9.5).text_color(t.dim).child([folder, space.branch].filter(Boolean).join(" · ")))
-      .child(h_flex().gap(6).items_center()
-        .child(svg(ICON("git-branch")).size(12).flex_none().text_color(p.branch ? t.accent : t.dim))
-        .child(Input.new(v.branchInput).flex_1().h(22).px(6).rounded(2).border(1).border_color(p.branch ? t.accent + "60" : t.border)
-          .bg(t.background).text_size(10.5).text_color(t.foreground)))
+      .child(branchesRow(v, p, space))
       .child(h_flex().gap(4).flex_wrap().items_center()
         .children(p.tags.map(tag => tagChip("panel-tag-" + tag, tag, { onRemove: () => mutateProject(p.id, x => { x.tags = x.tags.filter(y => y !== tag); }) })))
         .child(Input.new(v.tagInput).w(80).h(20).px(5).rounded(2).border(1).border_color(t.border).bg(t.background).text_size(10).text_color(t.foreground))))
