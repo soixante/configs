@@ -8,7 +8,8 @@
     "cmd-'": "projets.jump",
     "cmd-shift-n": "projets.create",
     "cmd-e": "projets.tag",
-    "cmd-t": "projets.new-tab"
+    "cmd-t": "projets.new-tab",
+    "cmd-shift-b": "projets.create-fix"
   },
   "mod:projets": {
     "cmd-t": "projets.next",

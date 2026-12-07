@@ -47,7 +47,8 @@ libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a lai
 |---|---|
 | `⌘G` | aller à un projet (nom, tag, MR, ticket…) ou le créer |
 | `⌘T` | nouveau terminal (dans `dossier_terminaux` si réglé) |
-| `⌘⇧N` | nouveau projet : nom, branche (pré-remplie, confirmation si elle existe déjà en local), ticket Notion facultatif |
+| `⌘⇧N` | nouveau projet « Feature » : nom, branche `feat/…` (confirmation si elle existe déjà en local), ticket Notion facultatif |
+| `⌘⇧B` | nouveau projet « Bug fix / TMA » : même formulaire, branche `fix/…` |
 | `⌘⇧G` | déplacer l'onglet actif vers un projet, sans couper ses agents |
 | `⌘E` | tags du projet, et leur couleur |
 | `⌘I` | afficher / masquer la fiche projet |
@@ -58,7 +59,7 @@ libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a lai
 - **Un projet = un espace Herdr** : changer de projet n'affiche que ses onglets.
 - **Branche du projet** (formulaire de création ou fiche) : toute MR / PR ouverte depuis cette
   branche, dans n'importe quel dépôt, rejoint le projet et quitte les projets qui l'avaient
-  seulement devinée. Préfixe proposé : `projects/config.json` → `prefixe_branche` (`feat/`).
+  seulement devinée. Préfixes proposés : `projects/config.json` → `prefixe_branche` (`feat/`) et `prefixe_fix` (`fix/`).
 - Colonne de gauche : projets (filtre par tags, badges GitLab / Notion), puis
   **NEEDS YOU** : demandes des agents (REQUESTS) et tâches terminées (FINISHED).
 - Fiche de droite : agents et conversations (reprise d'une conversation enregistrée en un

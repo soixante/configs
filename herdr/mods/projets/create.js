@@ -13,9 +13,13 @@ export function createInit(v, cx) {
   v.branchCheck = { branch: "", state: "idle", repos: [] };   // idle | checking | free | exists
   v.confirmed = null;                                          // branch confirmed by the person
   v.error = "";
-  v.prefix = "feat/";
+  // Project types: ⌘⇧N feature (feat/…), ⌘⇧B bug fix / TMA (fix/…).
+  // Prefixes: projects/config.json "prefixe_branche" and "prefixe_fix".
+  v.kind = props()?.kind === "fix" ? "fix" : "feature";
+  v.prefixes = { feature: "feat/", fix: "fix/" };
+  v.prefix = v.prefixes[v.kind];
   v.nameInput = InputState.new({ placeholder: "Project name…", value: props()?.name ?? "" });
-  v.branchInput = InputState.new({ placeholder: "feat/branch-name (optional)" });
+  v.branchInput = InputState.new({ placeholder: (props()?.kind === "fix" ? "fix/" : "feat/") + "branch-name (optional)" });
   v.notionInput = InputState.new({ placeholder: "https://www.notion.so/… (optional)" });
   const syncBranch = () => {
     if (!v.branchEdited) v.branchInput.set_value(branchSlug(v.nameInput.value(), v.prefix));
@@ -31,7 +35,9 @@ export function createInit(v, cx) {
   cx.spawn(async cx => {
     try {
       const conf = JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}");
-      if (typeof conf.prefixe_branche === "string") v.prefix = conf.prefixe_branche;
+      if (typeof conf.prefixe_branche === "string") v.prefixes.feature = conf.prefixe_branche;
+      if (typeof conf.prefixe_fix === "string") v.prefixes.fix = conf.prefixe_fix;
+      v.prefix = v.prefixes[v.kind];
       const raw = String(conf.dossier_terminaux || conf.dossier_par_defaut || "~").trim();
       v.reposRoot = raw === "~" ? home() : raw.replace(/^~\//, home() + "/");
     } catch { v.reposRoot = home(); }
@@ -67,6 +73,18 @@ function scheduleCheck(v, cx) {
   });
 }
 
+function setKind(v, kind, cx) {
+  if (v.kind === kind) return;
+  const old = v.prefix, branch = v.branchInput.value();
+  v.kind = kind;
+  v.prefix = v.prefixes[kind];
+  // Keep a hand-typed branch, only swap its prefix.
+  if (!v.branchEdited) v.branchInput.set_value(branchSlug(v.nameInput.value(), v.prefix));
+  else if (old && branch.startsWith(old)) v.branchInput.set_value(v.prefix + branch.slice(old.length));
+  scheduleCheck(v, cx);
+  cx.notify();
+}
+
 function close() {
   if (shared("projets.jump-open") === props()?.overlay) setShared("projets.jump-open", null);
   closeOverlay(props().overlay);
@@ -88,7 +106,7 @@ function submit(v, cx) {
     cx.notify();
     return;
   }
-  setShared("projets.request", { kind: "create", name, branch: branch || null, notion: notion || null, at: Date.now() });
+  setShared("projets.request", { kind: "create", name, branch: branch || null, notion: notion || null, type: v.kind, at: Date.now() });
   close();
   run("projets.request");
 }
@@ -111,9 +129,16 @@ export function createRender(v, cx) {
     .on_key_down((e, cx) => { if (e.key === "escape") { cx.stop_propagation(); if (confirm) { v.askConfirm = false; cx.notify(); } else close(); } })
     .child(h_flex().h(22).flex_none().items_center().gap(8)
       .child(div().w(2).h(12).bg(t.accent))
-      .child(div().flex_1().text_size(13).font_semibold().text_color(t.foreground).child("NEW PROJECT"))
+      .child(div().flex_1().text_size(13).font_semibold().text_color(t.foreground).child(v.kind === "fix" ? "NEW BUG FIX / TMA" : "NEW PROJECT"))
       .child(div().id("create-close").px(5).py(3).text_size(10).text_color(t.dim).cursor_pointer().hover(s => s.bg(t.hover))
         .on_click(() => close()).child("Esc")))
+    .child(h_flex().gap(6).items_center()
+      .children([["feature", "Feature", "⌘⇧N", t.accent], ["fix", "Bug fix / TMA", "⌘⇧B", t.blocked]].map(([kind, label, key, color]) =>
+        h_flex().id("kind-" + kind).h(24).px(9).gap(6).items_center().rounded(3).border(1)
+          .border_color(v.kind === kind ? color : t.border).bg(v.kind === kind ? color + "18" : t.background)
+          .text_size(11).text_color(v.kind === kind ? t.foreground : t.muted).cursor_pointer().hover(s => s.bg(t.hover))
+          .on_click((_e, cx) => setKind(v, kind, cx))
+          .child(label).child(div().text_size(9.5).text_color(t.dim).child(`${v.prefixes[kind]}… · ${key}`)))))
     .child(field("NAME", v.nameInput, null, t))
     .child(field("BRANCH", v.branchInput, branchHint, t))
     .child(field("NOTION TICKET", v.notionInput, null, t))

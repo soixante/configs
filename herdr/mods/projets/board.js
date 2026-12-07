@@ -617,8 +617,9 @@ export function boardCommand(v, command, cx) {
     const id = shared("projets.jump-open");
     if (id) { closeOverlay(id); setShared("projets.jump-open", null); }
     else openOverlay({ mod: "projets", kind: "dialog", width: 640, height: 440, props: { role: "jump", mode: "tag" } });
-  } else if (command === "create") {
-    openOverlay({ mod: "projets", kind: "dialog", width: 560, height: 470, props: { role: "jump", mode: "create" } });
+  } else if (command === "create" || command === "create-fix") {
+    openOverlay({ mod: "projets", kind: "dialog", width: 560, height: 500,
+      props: { role: "jump", mode: "create", kind: command === "create-fix" ? "fix" : "feature" } });
   } else if (command === "request") {
     handleRequest(v, cx);
   } else if (command === "panel") {
