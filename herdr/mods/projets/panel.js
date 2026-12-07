@@ -197,7 +197,7 @@ function mrBlock(v, p) {
     const color = MR_COLORS[m.state] ?? t.muted;
     return itemRow("mr-" + m.url, { color, mark: div().px(4).h(15).flex().flex_none().items_center().rounded(2).bg(color + "1a")
         .text_size(8).font_family("Geist Mono").text_color(color).child(MR_LABELS[m.state] ?? "MR"),
-      title: m.title ?? m.url, detail: [isGithubMr(m) ? "GitHub" : null, mrRef(m), m.path?.split("/").pop(), m.branch, m.auto ? "auto" : null].filter(Boolean).join(" · "),
+      title: m.title ?? m.url, detail: [isGithubMr(m) ? "GitHub" : null, mrRef(m), m.path?.split("/").pop(), m.branch, m.auto === "conversation" ? "from conversation" : m.auto ? "auto" : null].filter(Boolean).join(" · "),
       extra: (m.state === "opened" || m.state === "draft") ? mrBadges(m) : null,
       tooltip: m.url, onClick: () => openUrl(m.url),
       onRemove: () => mutateProject(p.id, x => { x.mrs = x.mrs.filter(y => y.url !== m.url); x.ignoredMrs = [...new Set([...(x.ignoredMrs ?? []), m.url])];

@@ -48,7 +48,8 @@ export function mrFromApi(host, mr) {
   const out = { url: mr.web_url, host, path: mr.references?.full?.split("!")[0] ?? "", iid: mr.iid,
     title: mr.title, state: mr.draft ? "draft" : mr.state, branch: mr.source_branch,
     updatedAt: Date.parse(mr.updated_at) || 0,
-    mergeStatus: mr.detailed_merge_status ?? null, conflicts: Boolean(mr.has_conflicts) };
+    mergeStatus: mr.detailed_merge_status ?? null, conflicts: Boolean(mr.has_conflicts),
+    author: mr.author?.username ?? null, createdAt: Date.parse(mr.created_at) || 0 };
   // Only the single-MR endpoint carries the pipeline.
   if ("head_pipeline" in mr) {
     const hp = mr.head_pipeline;
@@ -72,6 +73,19 @@ export async function myMergeRequests(host) {
 export async function branchMergeRequests(host, path, branch) {
   const list = await glab(host, `projects/${encodeURIComponent(path)}/merge_requests?source_branch=${encodeURIComponent(branch)}&state=opened`);
   return list.map(mr => mrFromApi(host, mr));
+}
+
+// Who "me" is on a forge, to keep only MRs / PRs the person opened.
+const loginCache = new Map();
+export async function myLogin(host) {
+  if (loginCache.has(host)) return loginCache.get(host);
+  let login = null;
+  try {
+    if (isGithub(host)) login = (await githubToken()) ? (await gh("user")).login : null;
+    else login = (await glab(host, "user")).username;
+  } catch {}
+  if (login) loginCache.set(host, login);
+  return login;
 }
 
 export async function mergeRequest(host, path, iid) {
@@ -143,7 +157,8 @@ const GH_MERGE = { clean: "mergeable", has_hooks: "mergeable", dirty: "conflict"
 function prFromApi(pr) {
   return { url: pr.html_url, host: "github.com", path: pr.base?.repo?.full_name ?? "", iid: pr.number,
     title: pr.title, state: pr.merged_at ? "merged" : pr.state === "closed" ? "closed" : pr.draft ? "draft" : "opened",
-    branch: pr.head?.ref ?? null, updatedAt: Date.parse(pr.updated_at) || 0, provider: "github" };
+    branch: pr.head?.ref ?? null, updatedAt: Date.parse(pr.updated_at) || 0, provider: "github",
+    author: pr.user?.login ?? null, createdAt: Date.parse(pr.created_at) || 0 };
 }
 
 export async function githubBranchPulls(path, branch) {

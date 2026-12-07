@@ -11,7 +11,7 @@ import { parseStore, syncWithSpaces, allTags, tagColor, parseMrUrl, mrRef, isGit
 import { CATALOG, GITLAB, store, persist, mutate, storePath, notesPath, saveText, moveTab, goToAgent } from "./actions.js";
 import { conversationGroups } from "./conversations.js";
 import { taskTitle } from "./model.js";
-import { repoOf, glabHosts, isGithub, githubToken, githubBranchPulls, githubPull, myMergeRequests, branchMergeRequests, mergeRequest, failedJobs, notionToken, notionPage } from "./integrations.js";
+import { repoOf, glabHosts, isGithub, githubToken, githubBranchPulls, githubPull, myLogin, myMergeRequests, branchMergeRequests, mergeRequest, failedJobs, notionToken, notionPage } from "./integrations.js";
 import { iconButton, statusMark, tagChip, sectionHeader, countBadge, subHeader, ICON, NOTION_COLORS, notionStatusColor } from "./ui.js";
 
 const FINISHED = "finished-v1";
@@ -68,6 +68,57 @@ async function loadCatalog(v) {
   } catch {}
   attachConversations(v);
   await loadNoteCounts(v);
+  await scanConversations(v);
+}
+
+// MRs / PRs that an agent of the project created or pushed to: URLs printed by
+// git push, glab mr create, gh pr create, a glab/gh api call or an MCP tool, in
+// the transcripts of the project's conversations (mrscan.py). Kept if the forge
+// knows them; a × removal is respected.
+async function scanConversations(v) {
+  if (checking()) return;
+  const data = store();
+  const wanted = data.projects.filter(p => !p.closed).flatMap(p => p.conversations.map(key => ({ project: p.id, key })));
+  if (!wanted.length) return;
+  let found = [];
+  try {
+    const r = await exec("/usr/bin/python3", ["-B", appHome() + "/mods/projets/mrscan.py", JSON.stringify(wanted)], { timeout: 20000 });
+    if (r.code === 0) found = JSON.parse(r.stdout).found ?? [];
+  } catch { return; }
+  v.scanVerdict ??= new Map();
+  const loggedIn = await glabHosts();
+  const attached = new Set(data.projects.flatMap(p => p.mrs.map(m => m.url)));
+  const picks = [];
+  for (const f of found) {
+    const parsed = parseMrUrl(f.url);
+    const p = data.projects.find(x => x.id === f.project);
+    if (!parsed || !p || attached.has(parsed.url) || (p.ignoredMrs ?? []).includes(parsed.url)) continue;
+    const id = parsed.url + "|" + f.since;
+    if (!v.scanVerdict.has(id)) {
+      if (!isGithub(parsed.host) && loggedIn && !loggedIn.has(parsed.host)) { v.scanVerdict.set(id, null); continue; }
+      try {
+        // The URL came out of a push / create command in this project's
+        // conversation: it belongs here as long as the forge knows it.
+        const mr = isGithub(parsed.host) ? await githubPull(parsed.path, parsed.iid) : await mergeRequest(parsed.host, parsed.path, parsed.iid);
+        v.scanVerdict.set(id, mr?.url ? mr : null);
+      } catch { continue; }   // forge unreachable: try again next time
+    }
+    const mr = v.scanVerdict.get(id);
+    if (mr && !picks.some(x => x.mr.url === mr.url)) picks.push({ project: p.id, name: p.name, mr });
+  }
+  if (!picks.length) return;
+  mutate(d => {
+    let changed = false;
+    for (const { project, mr } of picks) {
+      const p = d.projects.find(x => x.id === project);
+      if (!p || p.mrs.some(m => m.url === mr.url)) continue;
+      p.mrs.unshift({ ...mr, auto: "conversation" });
+      changed = true;
+    }
+    return changed;
+  });
+  for (const { name, mr } of picks)
+    notify({ title: name, body: `${mrRef(mr)} attached (found in a conversation): ${mr.title}`, level: "success", timeout: 4000 });
 }
 
 function refreshCatalog(v, cx) {
