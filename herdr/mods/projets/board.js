@@ -660,19 +660,28 @@ function handleRequest(v, cx) {
     // Where its first terminal starts: projects/config.json "dossier_terminaux",
     // else "dossier_par_defaut", else Herdr's default. No prompt.
     const folder = (await configFolder("dossier_terminaux")) ?? (await configFolder("dossier_par_defaut"));
+    // Tags given by the project type: projects/config.json "tags_fix" (default
+    // ["tma"]) and "tags_feature" (default none).
+    let tags = [];
+    try {
+      const conf = JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}");
+      const list = req.type === "fix" ? (conf.tags_fix ?? ["tma"]) : (conf.tags_feature ?? []);
+      tags = (Array.isArray(list) ? list : []).map(normalizeTag).filter(Boolean);
+    } catch { tags = req.type === "fix" ? ["tma"] : []; }
     run("space.new", { name: req.name, ...(folder ? { folder } : {}), focus: !req.moveTab && !req.attachConversation });
-    if (!req.moveTab && !req.attachConversation && !req.branch && !req.notion) return;
+    if (!req.moveTab && !req.attachConversation && !req.branch && !req.notion && !tags.length) return;
     let tries = 0;
     const wait = () => cx.timer.after(250, cx => {
       const created = spaces().find(s => !known.has(s.id) && s.name === req.name);
       if (!created) { if (++tries < 20) wait(); return; }
       if (req.moveTab) moveTab(req.moveTab, created.id, cx);
-      if (req.branch || req.notion) mutate(d => {
+      if (req.branch || req.notion || tags.length) mutate(d => {
         syncWithSpaces(d, spaces());
         const p = d.projects.find(x => x.space === created.id && !x.closed);
         if (!p) return false;
         if (req.branch) p.branch = req.branch;
         if (req.notion) p.notion = { url: req.notion, title: null };
+        for (const tag of tags) if (!p.tags.includes(tag)) p.tags.push(tag);
       });
       if (req.branch || req.notion) requestRefresh();
       if (req.attachConversation) mutate(d => {

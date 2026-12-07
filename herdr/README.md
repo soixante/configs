@@ -48,7 +48,7 @@ libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a lai
 | `⌘G` | aller à un projet (nom, tag, MR, ticket…) ou le créer |
 | `⌘T` | nouveau terminal (dans `dossier_terminaux` si réglé) |
 | `⌘⇧N` | nouveau projet « Feature » : nom, branche `feat/…` (confirmation si elle existe déjà en local), ticket Notion facultatif |
-| `⌘⇧B` | nouveau projet « Bug fix / TMA » : même formulaire, branche `fix/…` |
+| `⌘⇧B` | nouveau projet « Bug fix / TMA » : même formulaire, branche `fix/…`, tag `#tma` (`tags_fix` / `tags_feature` dans `projects/config.json`) |
 | `⌘⇧G` | déplacer l'onglet actif vers un projet, sans couper ses agents |
 | `⌘E` | tags du projet, et leur couleur |
 | `⌘I` | afficher / masquer la fiche projet |

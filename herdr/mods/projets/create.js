@@ -18,6 +18,7 @@ export function createInit(v, cx) {
   v.kind = props()?.kind === "fix" ? "fix" : "feature";
   v.prefixes = { feature: "feat/", fix: "fix/" };
   v.prefix = v.prefixes[v.kind];
+  v.typeTags = { feature: [], fix: ["tma"] };
   v.nameInput = InputState.new({ placeholder: "Project name…", value: props()?.name ?? "" });
   v.branchInput = InputState.new({ placeholder: (props()?.kind === "fix" ? "fix/" : "feat/") + "branch-name (optional)" });
   v.notionInput = InputState.new({ placeholder: "https://www.notion.so/… (optional)" });
@@ -37,6 +38,8 @@ export function createInit(v, cx) {
       const conf = JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}");
       if (typeof conf.prefixe_branche === "string") v.prefixes.feature = conf.prefixe_branche;
       if (typeof conf.prefixe_fix === "string") v.prefixes.fix = conf.prefixe_fix;
+      if (Array.isArray(conf.tags_fix)) v.typeTags.fix = conf.tags_fix;
+      if (Array.isArray(conf.tags_feature)) v.typeTags.feature = conf.tags_feature;
       v.prefix = v.prefixes[v.kind];
       const raw = String(conf.dossier_terminaux || conf.dossier_par_defaut || "~").trim();
       v.reposRoot = raw === "~" ? home() : raw.replace(/^~\//, home() + "/");
@@ -138,7 +141,9 @@ export function createRender(v, cx) {
           .border_color(v.kind === kind ? color : t.border).bg(v.kind === kind ? color + "18" : t.background)
           .text_size(11).text_color(v.kind === kind ? t.foreground : t.muted).cursor_pointer().hover(s => s.bg(t.hover))
           .on_click((_e, cx) => setKind(v, kind, cx))
-          .child(label).child(div().text_size(9.5).text_color(t.dim).child(`${v.prefixes[kind]}… · ${key}`)))))
+          .child(label).child(div().text_size(9.5).text_color(t.dim).child(`${v.prefixes[kind]}… · ${key}`))))
+      .when(v.typeTags[v.kind]?.length > 0, el => el.child(div().pl(4).text_size(10).text_color(t.dim)
+        .child("adds " + v.typeTags[v.kind].map(x => "#" + x).join(" ")))))
     .child(field("NAME", v.nameInput, null, t))
     .child(field("BRANCH", v.branchInput, branchHint, t))
     .child(field("NOTION TICKET", v.notionInput, null, t))

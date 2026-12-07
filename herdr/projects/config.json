@@ -3,5 +3,9 @@
   "gitlab_host": "gitlab.cube.clubic.com",
   "dossier_terminaux": "",
   "prefixe_branche": "feat/",
-  "prefixe_fix": "fix/"
+  "prefixe_fix": "fix/",
+  "tags_fix": [
+    "tma"
+  ],
+  "tags_feature": []
 }
