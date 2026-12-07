@@ -11,7 +11,7 @@ import { parseStore, syncWithSpaces, allTags, tagColor, parseMrUrl, mrRef, isGit
 import { CATALOG, GITLAB, store, persist, mutate, storePath, notesPath, saveText, moveTab, goToAgent } from "./actions.js";
 import { conversationGroups } from "./conversations.js";
 import { taskTitle } from "./model.js";
-import { repoOf, glabHosts, isGithub, githubToken, githubBranchPulls, githubPull, myLogin, myMergeRequests, branchMergeRequests, mergeRequest, failedJobs, notionToken, notionPage } from "./integrations.js";
+import { repoOf, glabHosts, isGithub, githubToken, githubBranchPulls, githubBranchSearch, githubPull, gitlabBranchMRs, myLogin, myMergeRequests, branchMergeRequests, mergeRequest, failedJobs, notionToken, notionPage } from "./integrations.js";
 import { iconButton, statusMark, tagChip, sectionHeader, countBadge, subHeader, ICON, NOTION_COLORS, notionStatusColor } from "./ui.js";
 
 const FINISHED = "finished-v1";
@@ -237,6 +237,17 @@ async function refreshGitlab() {
     if (error || mine.some(m => m.host === b.host && m.path === b.path && m.branch === b.branch)) continue;
     try { mine.push(...await branchMergeRequests(b.host, b.path, b.branch)); } catch {}
   }
+  // Each project's own branch: its open MRs / PRs in every repo belong to it.
+  const byProjectBranch = [];
+  for (const p of data.projects.filter(p => !p.closed && p.branch)) {
+    for (const host of hosts) {
+      try { for (const mr of await gitlabBranchMRs(host, p.branch)) byProjectBranch.push({ project: p.id, mr }); } catch {}
+    }
+    if (githubDue && !githubError) {
+      try { for (const mr of await githubBranchSearch(p.branch)) byProjectBranch.push({ project: p.id, mr }); } catch (e) { githubError = e.message; }
+    }
+  }
+  for (const { mr } of byProjectBranch) if (!mine.some(m => m.url === mr.url)) mine.push(mr);
   // Attached MRs / PRs: full detail (pipeline or checks, mergeability) while
   // open, or when pasted by hand and not yet known.
   const known = new Map(mine.map(m => [m.url, m]));
@@ -283,11 +294,26 @@ async function refreshGitlab() {
             body: now === "failed" ? "Tests failed" + (m.pipeline.failed?.length ? " : " + m.pipeline.failed.join(", ") : "") : "Tests passed",
             action: { name: "space.select", args: { id: p.space } } });
       }
+      // Its own branch wins: attach, and take the MR away from projects that
+      // only guessed it (auto). A × removal in this project is respected.
+      for (const { project, mr } of byProjectBranch) {
+        if (project !== p.id || p.ignoredMrs.includes(mr.url)) continue;
+        const own = p.mrs.find(m => m.url === mr.url);
+        if (!own) { p.mrs.unshift({ ...mr, auto: "branch" }); changed = true; attached = true; }
+        else if (own.auto && own.auto !== "branch") { own.auto = "branch"; changed = true; }
+        for (const other of d.projects) {
+          if (other === p) continue;
+          const before = other.mrs.length;
+          other.mrs = other.mrs.filter(m => !(m.url === mr.url && m.auto && m.auto !== "branch"));
+          if (other.mrs.length !== before) changed = true;
+        }
+      }
       for (const w of work.get(p.id) ?? []) {
         for (const mr of mine) {
           if (mr.host !== w.host || mr.path !== w.path || mr.branch !== w.branch) continue;
           if (mr.state !== "opened" && mr.state !== "draft") continue;
           if (p.mrs.some(m => m.url === mr.url)) continue;
+          if (byProjectBranch.some(x => x.mr.url === mr.url && x.project !== p.id)) continue;
           // Removed by hand (×): stays out, unless the branch was pushed again since.
           if (p.ignoredMrs.includes(mr.url)) {
             if (!(w.at > (p.ignoredAt?.[mr.url] ?? 0))) continue;
@@ -592,7 +618,7 @@ export function boardCommand(v, command, cx) {
     if (id) { closeOverlay(id); setShared("projets.jump-open", null); }
     else openOverlay({ mod: "projets", kind: "dialog", width: 640, height: 440, props: { role: "jump", mode: "tag" } });
   } else if (command === "create") {
-    openOverlay({ mod: "projets", kind: "dialog", width: 680, height: 470, props: { role: "jump", mode: "create" } });
+    openOverlay({ mod: "projets", kind: "dialog", width: 560, height: 470, props: { role: "jump", mode: "create" } });
   } else if (command === "request") {
     handleRequest(v, cx);
   } else if (command === "panel") {
@@ -634,12 +660,20 @@ function handleRequest(v, cx) {
     // else "dossier_par_defaut", else Herdr's default. No prompt.
     const folder = (await configFolder("dossier_terminaux")) ?? (await configFolder("dossier_par_defaut"));
     run("space.new", { name: req.name, ...(folder ? { folder } : {}), focus: !req.moveTab && !req.attachConversation });
-    if (!req.moveTab && !req.attachConversation) return;
+    if (!req.moveTab && !req.attachConversation && !req.branch && !req.notion) return;
     let tries = 0;
     const wait = () => cx.timer.after(250, cx => {
       const created = spaces().find(s => !known.has(s.id) && s.name === req.name);
       if (!created) { if (++tries < 20) wait(); return; }
       if (req.moveTab) moveTab(req.moveTab, created.id, cx);
+      if (req.branch || req.notion) mutate(d => {
+        syncWithSpaces(d, spaces());
+        const p = d.projects.find(x => x.space === created.id && !x.closed);
+        if (!p) return false;
+        if (req.branch) p.branch = req.branch;
+        if (req.notion) p.notion = { url: req.notion, title: null };
+      });
+      if (req.branch || req.notion) requestRefresh();
       if (req.attachConversation) mutate(d => {
         syncWithSpaces(d, spaces());
         for (const p of d.projects) p.conversations = p.conversations.filter(k => k !== req.attachConversation);
@@ -888,7 +922,7 @@ export function boardRender(v, cx) {
     .child(h_flex().h(40).flex_none().px(4).gap(3).items_center()
       .child(h_flex().mr(4).gap(2).items_center().child(div().w(2).h(11).bg(t.accent)).child(div().w(2).h(7).bg(t.accent + "70")))
       .child(div().flex_1().text_size(10.5).font_semibold().text_color(t.foreground).child("PROJECTS"))
-      .child(iconButton("board-new", "folder-plus", "New project · ⌘⇧N", () => openOverlay({ mod: "projets", kind: "dialog", width: 680, height: 470, props: { role: "jump", mode: "create" } })))
+      .child(iconButton("board-new", "folder-plus", "New project · ⌘⇧N", () => openOverlay({ mod: "projets", kind: "dialog", width: 560, height: 470, props: { role: "jump", mode: "create" } })))
       .child(iconButton("board-move", "git-compare", "Move the active tab to a project · ⌘⇧G", () => boardCommand(v, "move", { notify() {} })))
       .child(iconButton("board-panel", "panel-right", "Project card · ⌘I", () => run("layout.toggle", { id: "project-panel" })))
       .child(iconButton("board-settings", "settings", "Settings · ⌘,", () => run("app.settings"))))

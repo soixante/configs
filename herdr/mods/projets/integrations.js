@@ -88,6 +88,12 @@ export async function myLogin(host) {
   return login;
 }
 
+// Open MRs from a branch, in every project of the instance (a project's own branch).
+export async function gitlabBranchMRs(host, branch) {
+  const list = await glab(host, `merge_requests?scope=all&state=opened&per_page=20&source_branch=${encodeURIComponent(branch)}`);
+  return list.map(mr => mrFromApi(host, mr));
+}
+
 export async function mergeRequest(host, path, iid) {
   return mrFromApi(host, await glab(host, `projects/${encodeURIComponent(path)}/merge_requests/${iid}`));
 }
@@ -159,6 +165,17 @@ function prFromApi(pr) {
     title: pr.title, state: pr.merged_at ? "merged" : pr.state === "closed" ? "closed" : pr.draft ? "draft" : "opened",
     branch: pr.head?.ref ?? null, updatedAt: Date.parse(pr.updated_at) || 0, provider: "github",
     author: pr.user?.login ?? null, createdAt: Date.parse(pr.created_at) || 0 };
+}
+
+// Open PRs from a branch, in any repo (needs a gh token: GitHub search).
+export async function githubBranchSearch(branch) {
+  if (!(await githubToken())) return [];
+  const q = encodeURIComponent(`is:pr is:open author:@me head:${branch}`);
+  const res = await gh(`search/issues?q=${q}&per_page=20`);
+  return (res.items ?? []).map(i => {
+    const m = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(i.html_url ?? "");
+    return m ? { url: i.html_url, host: "github.com", path: m[1], iid: Number(m[2]), title: i.title, state: i.draft ? "draft" : "opened", branch, provider: "github" } : null;
+  }).filter(Boolean);
 }
 
 export async function githubBranchPulls(path, branch) {

@@ -1,5 +1,6 @@
 {
   "dossier_par_defaut": "~",
   "gitlab_host": "gitlab.cube.clubic.com",
-  "dossier_terminaux": ""
+  "dossier_terminaux": "",
+  "prefixe_branche": "feat/"
 }

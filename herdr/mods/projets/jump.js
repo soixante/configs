@@ -5,7 +5,7 @@
 //   conversation  → attach a saved agent conversation to the active project
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
-import { theme, props, shared, setShared, run, closeOverlay, checking, spaces, focused } from "herdr";
+import { theme, props, shared, setShared, run, closeOverlay, openOverlay, checking, spaces, focused } from "herdr";
 import { search, tagColor, normalizeTag, TAG_PALETTE } from "./store.js";
 import { store, mutate, mutateProject, CATALOG } from "./actions.js";
 import { openProject } from "./board.js";
@@ -84,7 +84,7 @@ function results(v) {
   if (v.mode === "move") projects = projects.filter(p => !p.closed && p.space !== active);
   const rows = projects.map(p => ({
     key: p.id, project: p, title: p.name,
-    context: [p.tags.map(t => "#" + t).join(" "), p.folder, p.notion?.title, p.notion?.status, ...p.mrs.map(m => `${m.title ?? ""} !${m.iid} ${m.branch ?? ""}`)].join(" "),
+    context: [p.tags.map(t => "#" + t).join(" "), p.branch, p.folder, p.notion?.title, p.notion?.status, ...p.mrs.map(m => `${m.title ?? ""} !${m.iid} ${m.branch ?? ""}`)].join(" "),
     boost: p.closed ? -5 : p.space === active ? 0 : 6,
   }));
   const found = search(rows, v.query);
@@ -110,6 +110,11 @@ function jumpMove(v, delta, cx) {
 function choose(v, row, cx) {
   if (!row) return;
   const tab = v.moveTabId ?? focused()?.tab ?? spaces().find(s => s.active)?.tabs.find(t => t.active)?.id;
+  if (row.create && v.mode !== "move") {
+    close(v);
+    openOverlay({ mod: "projets", kind: "dialog", width: 560, height: 470, props: { role: "jump", mode: "create", name: row.name } });
+    return;
+  }
   if (row.create) {
     // The dialog's own tasks stop when it closes: the sidebar does the work.
     setShared("projets.request", { kind: "create", name: row.name, moveTab: v.mode === "move" && !v.moveConv ? tab : null,

@@ -89,6 +89,13 @@ export function allTags(store) {
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
 }
 
+// "Ajout d'un composant" → "feat/ajout-d-un-composant"
+export function branchSlug(name, prefix = "feat/") {
+  const slug = String(name ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48).replace(/-+$/, "");
+  return slug ? prefix + slug : "";
+}
+
 export function normalizeTag(text) {
   return String(text ?? "").trim().replace(/^#/, "").replace(/\s+/g, "-").toLowerCase().slice(0, 32);
 }

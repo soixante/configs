@@ -7,11 +7,14 @@ import { props, nextCommand, checking } from "herdr";
 import { boardInit, boardRender, boardCommand } from "./board.js";
 import { panelInit, panelRender, panelClose } from "./panel.js";
 import { jumpInit, jumpRender, jumpCommand, jumpClose } from "./jump.js";
+import { createInit, createRender } from "./create.js";
 
 export default class Projets extends View {
   init(_props, cx) {
     this.role = props()?.role ?? "board";
-    if (this.role === "jump") jumpInit(this, cx);
+    if (this.role === "jump" && props()?.mode === "create") this.role = "create";
+    if (this.role === "create") createInit(this, cx);
+    else if (this.role === "jump") jumpInit(this, cx);
     else if (this.role === "panel") panelInit(this, cx);
     else boardInit(this, cx);
     if (checking()) return;
@@ -27,10 +30,11 @@ export default class Projets extends View {
 
   async close() {
     if (this.role === "panel") panelClose(this);
-    if (this.role === "jump") jumpClose();
+    if (this.role === "jump" || this.role === "create") jumpClose();
   }
 
   render(cx) {
+    if (this.role === "create") return createRender(this, cx);
     if (this.role === "jump") return jumpRender(this, cx);
     if (this.role === "panel") return panelRender(this, cx);
     return boardRender(this, cx);

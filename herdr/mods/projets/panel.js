@@ -17,6 +17,19 @@ export function panelInit(v, cx) {
     return s;
   };
   v.tagInput = field("+ tag", value => v.addTag(value));
+  v.branchInput = InputState.new({ placeholder: "Project branch: its MRs / PRs join the project" });
+  v.branchInput.on("submit", (_e, cx) => { v.saveBranch(); cx.notify(); });
+  v.branchInput.on("blur", (_e, cx) => { v.saveBranch(); cx.notify(); });
+  v.branchFor = null;
+  v.saveBranch = () => {
+    const p = v.project(), branch = v.branchInput.value().trim();
+    if (!p || branch === (p.branch ?? "")) return;
+    if (branch && /[\s~^:?*\[\\]|\.\.|\/\/|^\/|\/$|\.lock$/.test(branch)) {
+      notify({ title: "Invalid branch name", body: branch, level: "warning" }); v.branchInput.set_value(p.branch ?? ""); return;
+    }
+    mutateProject(p.id, x => { if (branch) x.branch = branch; else delete x.branch; });
+    requestRefresh();
+  };
   v.mrInput = field("GitLab MR or GitHub PR URL…", value => v.addMr(value));
   v.notionInput = field("Paste the Notion ticket URL…", value => v.setNotion(value));
   v.linkInput = field("Paste a link (Firefox, doc, Figma…)", value => v.addLink(value));
@@ -257,6 +270,7 @@ export function panelRender(v, cx) {
     v.loadNotes(p?.id ?? null, cx);
   }
   if (!space || !p) return v_flex().size_full().bg(t.chrome).p(14).child(div().text_size(11).text_color(t.dim).child("No active project."));
+  if (v.branchFor !== p.id) { v.branchFor = p.id; v.branchInput.set_value(p.branch ?? ""); }
   const folder = space.folder?.startsWith(home()) ? "~" + space.folder.slice(home().length) : space.folder;
   // Wide and short (under the terminals in a portrait window): two columns.
   const wide = (v.panelSize?.width ?? 0) > 720 && (v.panelSize?.width ?? 0) > (v.panelSize?.height ?? 0) * 1.4;
@@ -272,6 +286,10 @@ export function panelRender(v, cx) {
         .child(iconButton("panel-archive", "archive", "Archive the project (closes its terminals, keeps its card)", () => archiveProject(p), 22))
         .child(iconButton("panel-close", "x", "Hide the card · ⌘I", () => run("layout.hide", { id: "project-panel" }), 22)))
       .child(div().truncate().text_size(9.5).text_color(t.dim).child([folder, space.branch].filter(Boolean).join(" · ")))
+      .child(h_flex().gap(6).items_center()
+        .child(svg(ICON("git-branch")).size(12).flex_none().text_color(p.branch ? t.accent : t.dim))
+        .child(Input.new(v.branchInput).flex_1().h(22).px(6).rounded(2).border(1).border_color(p.branch ? t.accent + "60" : t.border)
+          .bg(t.background).text_size(10.5).text_color(t.foreground)))
       .child(h_flex().gap(4).flex_wrap().items_center()
         .children(p.tags.map(tag => tagChip("panel-tag-" + tag, tag, { onRemove: () => mutateProject(p.id, x => { x.tags = x.tags.filter(y => y !== tag); }) })))
         .child(Input.new(v.tagInput).w(80).h(20).px(5).rounded(2).border(1).border_color(t.border).bg(t.background).text_size(10).text_color(t.foreground))))
