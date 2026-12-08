@@ -155,7 +155,8 @@ export function mrRef(m) {
 // git@host:group/repo.git or https://host/group/repo(.git)
 export function parseRemote(remote) {
   const s = String(remote ?? "").trim();
-  let m = /^[^@]+@([^:]+):(.+?)(?:\.git)?$/.exec(s) ?? /^(?:https?|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+?)(?:\.git)?$/.exec(s);
+  // URL form first: in ssh://git@host:2201/group/repo the ":2201" is a port, not the path.
+  let m = /^(?:https?|ssh|git):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+?)(?:\.git)?\/?$/.exec(s) ?? /^[^@\/]+@([^:\/]+):(.+?)(?:\.git)?$/.exec(s);
   return m ? { host: m[1], path: m[2] } : null;
 }
 

@@ -208,9 +208,16 @@ async function refreshGitlab() {
   const data = store();
   const work = new Map(); // project id -> [{host,path,branch}]
   const hosts = new Set(data.projects.flatMap(p => p.mrs.map(m => m.host)).filter(Boolean));
-  for (const p of data.projects.filter(p => !p.closed)) {
+  // A checkout (~/Clubic/marty-js) is shared by every project: its current
+  // branch is only a guess for a project that has neither pushed it nor owns
+  // it while another project did.
+  const open = data.projects.filter(p => !p.closed);
+  const claimedElsewhere = (p, branch) => open.some(o => o.id !== p.id &&
+    (ownBranches(o).includes(branch) || (o.branches ?? []).some(b => b.branch === branch && Date.now() - b.at < 30 * 86400000)));
+  for (const p of open) {
     const tabIds = new Set(spaces().find(s => s.id === p.space)?.tabs.map(t => t.id) ?? []);
     for (const pane of panes().filter(x => tabIds.has(x.tab) && x.cwd && x.branch && !GENERIC_BRANCHES.has(x.branch))) {
+      if (claimedElsewhere(p, pane.branch) && !ownBranches(p).includes(pane.branch)) continue;
       const repo = await repoOf(pane.cwd);
       if (!repo) continue;
       hosts.add(repo.host);
@@ -463,6 +470,9 @@ async function applyEntry(entry) {
       p.branches = (p.branches ?? []).filter(b => !(b.host === repo.host && b.path === repo.path && b.branch === value));
       p.branches.unshift({ ...repo, branch: value, at: Date.now() });
       p.branches = p.branches.slice(0, 20);
+      // A branch pushed from a project's terminal becomes the project's own
+      // branch, unless another project already owns it.
+      if (!d.projects.some(o => !o.closed && ownBranches(o).includes(value))) claimBranch(d, p.id, value);
     } else if (entry.action === "mr-reset") {
       p.mrs = []; p.ignoredMrs = []; p.ignoredAt = {};
     } else if (entry.action === "branch-add") {
