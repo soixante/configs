@@ -11,7 +11,7 @@ import { parseStore, syncWithSpaces, allTags, tagColor, parseMrUrl, mrRef, isGit
 import { CATALOG, GITLAB, store, persist, mutate, storePath, notesPath, saveText, moveTab, goToAgent } from "./actions.js";
 import { conversationGroups } from "./conversations.js";
 import { taskTitle } from "./model.js";
-import { repoOf, glabHosts, isGithub, githubToken, githubBranchPulls, githubBranchSearch, githubPull, gitlabBranchMRs, myLogin, myMergeRequests, branchMergeRequests, mergeRequest, failedJobs, notionToken, notionPage } from "./integrations.js";
+import { repoOf, glabHosts, isGithub, githubToken, githubBranchPulls, githubMyOpenPRs, githubPull, gitlabBranchMRs, myLogin, myMergeRequests, branchMergeRequests, mergeRequest, failedJobs, notionToken, notionPage } from "./integrations.js";
 import { iconButton, statusMark, tagChip, sectionHeader, countBadge, subHeader, ICON, NOTION_COLORS, notionStatusColor } from "./ui.js";
 
 const FINISHED = "finished-v1";
@@ -89,8 +89,10 @@ async function scanConversations(v) {
   const loggedIn = await glabHosts();
   const attached = new Set(data.projects.flatMap(p => p.mrs.map(m => m.url)));
   const picks = [];
+  await loadMigrations();
   for (const f of found) {
     const parsed = parseMrUrl(f.url);
+    if (parsed && movedFrom(parsed.host, parsed.path)) continue;
     const p = data.projects.find(x => x.id === f.project);
     if (!parsed || !p || attached.has(parsed.url) || (p.ignoredMrs ?? []).includes(parsed.url)) continue;
     const id = parsed.url + "|" + f.since;
@@ -173,7 +175,35 @@ export function requestRefresh() { setShared("projets.refresh", Date.now()); }
 
 let lastGithubAt = null, lastGithubError = null;
 
+// Repos that moved to another GitLab: projects/config.json "depots_migres",
+// { "old.host/group/repo": "new.host/group/repo" }. Their old MRs are dropped
+// everywhere and never picked up again; branches and pushes follow the move.
+let migrations = {};
+async function loadMigrations() {
+  try { migrations = JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}").depots_migres ?? {}; }
+  catch { migrations = {}; }
+  if (!migrations || typeof migrations !== "object") migrations = {};
+}
+const movedFrom = (host, path) => Object.prototype.hasOwnProperty.call(migrations, host + "/" + path);
+function followMove(b) {
+  const to = migrations[b.host + "/" + b.path];
+  if (!to) return b;
+  const at = to.indexOf("/");
+  return { ...b, host: to.slice(0, at), path: to.slice(at + 1) };
+}
+
 async function refreshGitlab() {
+  await loadMigrations();
+  if (Object.keys(migrations).length) mutate(d => {
+    let changed = false;
+    for (const p of d.projects) {
+      const kept = p.mrs.filter(m => !movedFrom(m.host, m.path));
+      if (kept.length !== p.mrs.length) { p.mrs = kept; changed = true; }
+      const branches = (p.branches ?? []).map(followMove);
+      if (JSON.stringify(branches) !== JSON.stringify(p.branches ?? [])) { p.branches = branches; changed = true; }
+    }
+    return changed;
+  });
   // Which repo + branch each open project works on, from its terminals.
   const data = store();
   const work = new Map(); // project id -> [{host,path,branch}]
@@ -200,17 +230,19 @@ async function refreshGitlab() {
       pushed.push(b);
     }
   }
-  if (!hosts.size) {
-    // Fallback host when no project has a repo yet: projects/config.json "gitlab_host".
-    let host = "gitlab.com";
-    try { host = JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}").gitlab_host || host; } catch {}
-    hosts.add(host);
-  }
+  // Default host: projects/config.json "gitlab_host".
+  let fallbackHost = "gitlab.com";
+  try { fallbackHost = JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}").gitlab_host || fallbackHost; } catch {}
+  if (!hosts.size) hosts.add(fallbackHost);
   // GitLab: only the hosts glab is logged in to. GitHub: through its API.
   const githubHosts = [...hosts].filter(isGithub);
   for (const h of githubHosts) hosts.delete(h);
   const loggedIn = await glabHosts();
-  if (loggedIn) for (const host of [...hosts]) if (!loggedIn.has(host)) hosts.delete(host);
+  // Unknown (glab did not answer): only the default host, never every host.
+  if (loggedIn) { for (const host of [...hosts]) if (!loggedIn.has(host)) hosts.delete(host); }
+  else for (const host of [...hosts]) if (!isGithub(host) && host !== fallbackHost) hosts.delete(host);
+  // Project branches are searched on every GitLab glab is logged in to.
+  const branchHosts = new Set([...hosts, ...(loggedIn ?? [])].filter(h => !isGithub(h)));
   // Without a gh token GitHub allows 60 calls an hour: poll it every 10 min then.
   const ghToken = await githubToken();
   const githubDue = Date.now() - (lastGithubAt ?? 0) > (ghToken ? 0 : 600000);
@@ -239,15 +271,20 @@ async function refreshGitlab() {
   }
   // Each project's own branch: its open MRs / PRs in every repo belong to it.
   const byProjectBranch = [];
+  let myPRs = [];
+  if (githubDue && !githubError && data.projects.some(p => !p.closed && ownBranches(p).length)) {
+    try { myPRs = await githubMyOpenPRs(); } catch (e) { githubError = e.message; }
+  }
   for (const p of data.projects.filter(p => !p.closed)) for (const branch of ownBranches(p)) {
-    for (const host of hosts) {
+    for (const host of branchHosts) {
       try { for (const mr of await gitlabBranchMRs(host, branch)) byProjectBranch.push({ project: p.id, mr }); } catch {}
     }
-    if (githubDue && !githubError) {
-      try { for (const mr of await githubBranchSearch(branch)) byProjectBranch.push({ project: p.id, mr }); } catch (e) { githubError = e.message; }
-    }
+    for (const mr of myPRs) if (mr.branch === branch) byProjectBranch.push({ project: p.id, mr });
   }
   for (const { mr } of byProjectBranch) if (!mine.some(m => m.url === mr.url)) mine.push(mr);
+  // Nothing from a repo that moved away.
+  for (let i = mine.length - 1; i >= 0; i--) if (movedFrom(mine[i].host, mine[i].path)) mine.splice(i, 1);
+  for (let i = byProjectBranch.length - 1; i >= 0; i--) if (movedFrom(byProjectBranch[i].mr.host, byProjectBranch[i].mr.path)) byProjectBranch.splice(i, 1);
   // Attached MRs / PRs: full detail (pipeline or checks, mergeability) while
   // open, or when pasted by hand and not yet known.
   const known = new Map(mine.map(m => [m.url, m]));
@@ -426,6 +463,8 @@ async function applyEntry(entry) {
       p.branches = (p.branches ?? []).filter(b => !(b.host === repo.host && b.path === repo.path && b.branch === value));
       p.branches.unshift({ ...repo, branch: value, at: Date.now() });
       p.branches = p.branches.slice(0, 20);
+    } else if (entry.action === "mr-reset") {
+      p.mrs = []; p.ignoredMrs = []; p.ignoredAt = {};
     } else if (entry.action === "branch-add") {
       if (!validBranch(value)) return false;
       const from = claimBranch(d, p.id, value);
@@ -441,9 +480,9 @@ async function applyEntry(entry) {
   if (entry.action === "push") { requestRefresh(); return; }
   notify({ title: project.name, body: { mr: "Merge request attached", notion: "Notion ticket attached", link: "Link added",
     tag: "Tags added: " + value.split(/[\s,]+/).map(t => "#" + normalizeTag(t)).join(" "),
-    "branch-add": "Branch attached: " + value, "branch-rm": "Branch detached: " + value,
+    "mr-reset": "MRs / PRs reset: finding them again…", "branch-add": "Branch attached: " + value, "branch-rm": "Branch detached: " + value,
     untag: "Tags removed: " + value.split(/[\s,]+/).map(t => "#" + normalizeTag(t)).join(" "), conversation: "Conversation attached" }[entry.action] ?? "Updated", level: "success", timeout: 2500 });
-  if (["mr", "notion", "branch-add"].includes(entry.action)) requestRefresh();
+  if (["mr", "notion", "branch-add", "mr-reset"].includes(entry.action)) requestRefresh();
 }
 
 // ---------- finished tasks ----------

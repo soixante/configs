@@ -221,7 +221,24 @@ function mrBlock(v, p) {
     field(v.mrInput),
     div().px(2).text_size(9).text_color(gitlab?.error ? t.blocked : t.dim).child(gitlab?.error
       ?? "GitLab and GitHub: MRs / PRs of a branch checked out in a project terminal, or pushed from it, are added automatically. Tests and merge status refresh every 2 min (GitHub without gh: 10 min, public repos)."),
-  ], [iconButton("mr-refresh", "clock", "Refresh GitLab, GitHub and Notion", () => requestRefresh(), 20)]);
+  ], [
+    // Reset: forget every MR / PR of the project (and its × removals), then find
+    // them again from its branches and conversations. Second click confirms.
+    div().id("mr-reset").px(5).h(19).flex().items_center().rounded(2).text_size(9)
+      .text_color(v.resetArmed === p.id ? t.blocked : t.dim).bg(v.resetArmed === p.id ? t.blocked + "18" : t.chrome)
+      .cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground))
+      .tooltip("Forget this project's MRs / PRs and find them again (after a GitLab move, say)")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (v.resetArmed !== p.id) { v.resetArmed = p.id; cx.timer.after(4000, cx => { v.resetArmed = null; cx.notify(); }); cx.notify(); return; }
+        v.resetArmed = null;
+        mutateProject(p.id, x => { x.mrs = []; x.ignoredMrs = []; x.ignoredAt = {}; });
+        requestRefresh();
+        cx.notify();
+      })
+      .child(v.resetArmed === p.id ? "Click again to reset" : "Reset"),
+    iconButton("mr-refresh", "clock", "Refresh GitLab, GitHub and Notion", () => requestRefresh(), 20)]);
 }
 
 function notionBlock(v, p) {

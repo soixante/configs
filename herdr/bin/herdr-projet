@@ -2,6 +2,7 @@
 """Attach things to the Herdr project you are in.
 
   herdr-projet mr <url>              GitLab merge request or GitHub pull request
+  herdr-projet mr reset              forget the project's MRs / PRs and find them again
   herdr-projet notion <url>          Notion ticket
   herdr-projet link <url> [title]    link (opened in Firefox from the card)
   herdr-projet tag <tag> [tag…]      add tags
@@ -220,6 +221,13 @@ def main(argv):
             args.append(argv[i]); i += 1
     if args[:1] == ["notion"] and (len(args) == 1 or not re.match(r"https?://", args[1])):
         return notion_command(args[1:], entry)
+    if args[:2] == ["mr", "reset"]:
+        p = current_project(entry)
+        if not p:
+            print("No project for this terminal."); return 1
+        drop({"action": "mr-reset", "space": p["space"]})
+        print("Resetting the MRs / PRs of " + p["name"] + ": they are looked up again from its branches and conversations.")
+        return 0
     if args[:1] == ["branch"]:
         p = current_project(entry)
         if not p:

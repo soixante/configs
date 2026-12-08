@@ -80,7 +80,7 @@ libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a lai
 ```sh
 hp tags                 # tags du projet de ce terminal
 hp tag front urgent     # ajoute des tags      hp untag urgent
-hp mr <url>             # rattache une MR      hp notion <url>   hp link <url> [titre]
+hp mr <url>             # rattache une MR      hp mr reset   # oublie et retrouve les MR      hp notion <url>   hp link <url> [titre]
 hp note "texte"         # ajoute une note datée au carnet
 hp push                 # suit la branche courante : sa MR se rattache dès qu'elle existe
 
@@ -98,6 +98,22 @@ hp notion open          # ouvre le ticket dans le navigateur
 
 Avec `--zshrc`, `git push` et `glab mr create` lancent `hp push` tout seuls dans les
 terminaux Herdr.
+
+### Changement de serveur GitLab
+
+Quand un dépôt change de serveur, déclare-le dans `projects/config.json` (dépôt par dépôt,
+les autres restent suivis sur l'ancien serveur) :
+
+```json
+"depots_migres": {
+  "gitlab.ancien.fr/groupe/depot": "gitlab.nouveau.fr/groupe/depot"
+}
+```
+
+Ses anciennes MR sont retirées de tous les projets et ne reviennent plus ; les branches des
+projets sont cherchées sur tous les serveurs où `glab` est connecté (`glab auth login
+--hostname gitlab.nouveau.fr`). Pour repartir de zéro sur un projet : bouton **Reset** du bloc
+MR de la fiche, ou `hp mr reset`.
 
 ## Données
 

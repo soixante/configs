@@ -22,11 +22,19 @@ export async function repoOf(cwd) {
 let glabHostsCache = null;
 export async function glabHosts() {
   if (glabHostsCache && Date.now() - glabHostsCache.at < 600000) return glabHostsCache.hosts;
-  let hosts = null;
+  let hosts = glabHostsCache?.hosts ?? null;
   try {
-    const r = await exec("glab", ["auth", "status"], { timeout: 15000 });
-    const found = (r.stdout + "\n" + r.stderr).split("\n").map(l => l.trim()).filter(l => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(l));
-    if (found.length) hosts = new Set(found);
+    // Slow when a configured host does not answer (gitlab.com without a token).
+    const r = await exec("glab", ["auth", "status"], { timeout: 60000 });
+    // Each host on its own line, then its checks: keep those "Logged in".
+    const found = new Set();
+    let current = null;
+    for (const raw of (r.stdout + "\n" + r.stderr).split("\n")) {
+      const line = raw.trim();
+      if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(line)) current = line;
+      else if (current && /Logged in to/i.test(line)) found.add(current);
+    }
+    if (found.size) hosts = found;
   } catch {}
   glabHostsCache = { at: Date.now(), hosts };
   return hosts;
@@ -152,7 +160,7 @@ async function gh(path) {
   const res = await fetch("https://api.github.com/" + path, { headers });
   if (!res.ok) {
     const hint = token ? "" : " — install gh, then “gh auth login” (private repos, higher limits)";
-    throw new Error(`GitHub unavailable: HTTP ${res.status}` + (res.status === 403 && !token ? " (anonymous rate limit reached)" : "") + hint);
+    throw new Error(`GitHub unavailable: HTTP ${res.status} (${path.split("?")[0]})` + (res.status === 403 && !token ? " (anonymous rate limit reached)" : "") + hint);
   }
   return res.json();
 }
@@ -165,6 +173,23 @@ function prFromApi(pr) {
     title: pr.title, state: pr.merged_at ? "merged" : pr.state === "closed" ? "closed" : pr.draft ? "draft" : "opened",
     branch: pr.head?.ref ?? null, updatedAt: Date.parse(pr.updated_at) || 0, provider: "github",
     author: pr.user?.login ?? null, createdAt: Date.parse(pr.created_at) || 0 };
+}
+
+// All the person's open PRs with their branch, in one GraphQL call (the REST
+// search API refuses bursts of one query per branch).
+export async function githubMyOpenPRs() {
+  const token = await githubToken();
+  if (!token) return [];
+  const query = `{ search(query: "is:pr is:open author:@me", type: ISSUE, first: 100) {
+    nodes { ... on PullRequest { url number title headRefName isDraft repository { nameWithOwner } } } } }`;
+  const res = await fetch("https://api.github.com/graphql", { method: "POST",
+    headers: { Authorization: "Bearer " + token, "User-Agent": "herdr-projets", "Content-Type": "application/json" },
+    body: JSON.stringify({ query }) });
+  if (!res.ok) throw new Error(`GitHub unavailable: HTTP ${res.status} (graphql)`);
+  const data = await res.json();
+  return (data?.data?.search?.nodes ?? []).filter(n => n?.url).map(n => ({ url: n.url, host: "github.com",
+    path: n.repository.nameWithOwner, iid: n.number, title: n.title, state: n.isDraft ? "draft" : "opened",
+    branch: n.headRefName, provider: "github" }));
 }
 
 // Open PRs from a branch, in any repo (needs a gh token: GitHub search).
