@@ -48,6 +48,7 @@ libres** (sauvegarde `keys.json.avant-projets-<date>`) et liste ceux qu'il a lai
 | `⌘T` | nouveau terminal (dans `dossier_terminaux` si réglé) |
 | `⌘⇧N` | nouveau projet « Feature » : nom, branche `feat/…` (confirmation si elle existe déjà en local), ticket Notion facultatif |
 | `⌘⇧B` | nouveau projet « Bug fix / TMA » : même formulaire, branche `fix/…`, tag `#tma` (`tags_fix` / `tags_feature` dans `projects/config.json`) |
+| `⌘⇧P` | nouveau projet « Personal » : même formulaire, sans branche proposée, tag `#perso` (`tags_perso`). Remplace la palette de commandes de Herdr dans ce layout : remets-la ailleurs dans `keys.json` (ex. `"cmd-shift-k": "app.palette"` dans `global`) |
 | `⌘⇧G` | déplacer l'onglet actif vers un projet, sans couper ses agents |
 | `⌘E` | tags du projet, et leur couleur |
 | `⌘I` | afficher / masquer la fiche projet |

@@ -9,7 +9,8 @@
     "cmd-shift-n": "projets.create",
     "cmd-e": "projets.tag",
     "cmd-t": "projets.new-tab",
-    "cmd-shift-b": "projets.create-fix"
+    "cmd-shift-b": "projets.create-fix",
+    "cmd-shift-p": "projets.create-perso"
   },
   "mod:projets": {
     "cmd-t": "projets.next",

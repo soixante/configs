@@ -13,21 +13,25 @@ export function createInit(v, cx) {
   v.branchCheck = { branch: "", state: "idle", repos: [] };   // idle | checking | free | exists
   v.confirmed = null;                                          // branch confirmed by the person
   v.error = "";
-  // Project types: ⌘⇧N feature (feat/…), ⌘⇧B bug fix / TMA (fix/…).
-  // Prefixes: projects/config.json "prefixe_branche" and "prefixe_fix".
-  v.kind = props()?.kind === "fix" ? "fix" : "feature";
-  v.prefixes = { feature: "feat/", fix: "fix/" };
+  // Project types: ⌘⇧N feature (feat/…), ⌘⇧B bug fix / TMA (fix/…),
+  // ⌘⇧P personal (no branch proposed, #perso).
+  // Prefixes: projects/config.json "prefixe_branche", "prefixe_fix", "prefixe_perso".
+  v.kind = ["fix", "perso"].includes(props()?.kind) ? props().kind : "feature";
+  v.prefixes = { feature: "feat/", fix: "fix/", perso: "" };
   v.prefix = v.prefixes[v.kind];
-  v.typeTags = { feature: [], fix: ["tma"] };
+  v.typeTags = { feature: [], fix: ["tma"], perso: ["perso"] };
   v.nameInput = InputState.new({ placeholder: "Project name…", value: props()?.name ?? "" });
-  v.branchInput = InputState.new({ placeholder: (props()?.kind === "fix" ? "fix/" : "feat/") + "branch-name (optional)" });
+  v.branchInput = InputState.new({ placeholder: ({ fix: "fix/", perso: "" }[v.kind] ?? "feat/") + "branch-name (optional)" });
   v.notionInput = InputState.new({ placeholder: "https://www.notion.so/… (optional)" });
+  // A personal project proposes no branch: type one if it has any.
+  const proposed = () => v.kind === "perso" ? "" : branchSlug(v.nameInput.value(), v.prefix);
+  v.proposed = proposed;
   const syncBranch = () => {
-    if (!v.branchEdited) v.branchInput.set_value(branchSlug(v.nameInput.value(), v.prefix));
+    if (!v.branchEdited) v.branchInput.set_value(proposed());
   };
   v.nameInput.on("change", (_e, cx) => { syncBranch(); v.error = ""; scheduleCheck(v, cx); cx.notify(); });
   v.branchInput.on("change", (_e, cx) => {
-    v.branchEdited = v.branchInput.value() !== branchSlug(v.nameInput.value(), v.prefix);
+    v.branchEdited = v.branchInput.value() !== v.proposed();
     v.error = ""; scheduleCheck(v, cx); cx.notify();
   });
   for (const input of [v.nameInput, v.branchInput, v.notionInput]) input.on("submit", (_e, cx) => submit(v, cx));
@@ -40,6 +44,8 @@ export function createInit(v, cx) {
       if (typeof conf.prefixe_fix === "string") v.prefixes.fix = conf.prefixe_fix;
       if (Array.isArray(conf.tags_fix)) v.typeTags.fix = conf.tags_fix;
       if (Array.isArray(conf.tags_feature)) v.typeTags.feature = conf.tags_feature;
+      if (typeof conf.prefixe_perso === "string") v.prefixes.perso = conf.prefixe_perso;
+      if (Array.isArray(conf.tags_perso)) v.typeTags.perso = conf.tags_perso;
       v.prefix = v.prefixes[v.kind];
       const raw = String(conf.dossier_terminaux || conf.dossier_par_defaut || "~").trim();
       v.reposRoot = raw === "~" ? home() : raw.replace(/^~\//, home() + "/");
@@ -82,7 +88,7 @@ function setKind(v, kind, cx) {
   v.kind = kind;
   v.prefix = v.prefixes[kind];
   // Keep a hand-typed branch, only swap its prefix.
-  if (!v.branchEdited) v.branchInput.set_value(branchSlug(v.nameInput.value(), v.prefix));
+  if (!v.branchEdited) v.branchInput.set_value(v.proposed());
   else if (old && branch.startsWith(old)) v.branchInput.set_value(v.prefix + branch.slice(old.length));
   scheduleCheck(v, cx);
   cx.notify();
@@ -132,16 +138,16 @@ export function createRender(v, cx) {
     .on_key_down((e, cx) => { if (e.key === "escape") { cx.stop_propagation(); if (confirm) { v.askConfirm = false; cx.notify(); } else close(); } })
     .child(h_flex().h(22).flex_none().items_center().gap(8)
       .child(div().w(2).h(12).bg(t.accent))
-      .child(div().flex_1().text_size(13).font_semibold().text_color(t.foreground).child(v.kind === "fix" ? "NEW BUG FIX / TMA" : "NEW PROJECT"))
+      .child(div().flex_1().text_size(13).font_semibold().text_color(t.foreground).child({ fix: "NEW BUG FIX / TMA", perso: "NEW PERSONAL PROJECT" }[v.kind] ?? "NEW PROJECT"))
       .child(div().id("create-close").px(5).py(3).text_size(10).text_color(t.dim).cursor_pointer().hover(s => s.bg(t.hover))
         .on_click(() => close()).child("Esc")))
     .child(h_flex().gap(6).items_center()
-      .children([["feature", "Feature", "⌘⇧N", t.accent], ["fix", "Bug fix / TMA", "⌘⇧B", t.blocked]].map(([kind, label, key, color]) =>
+      .children([["feature", "Feature", "⌘⇧N", t.accent], ["fix", "Bug fix / TMA", "⌘⇧B", t.blocked], ["perso", "Personal", "⌘⇧P", t.done]].map(([kind, label, key, color]) =>
         h_flex().id("kind-" + kind).h(24).px(9).gap(6).items_center().rounded(3).border(1)
           .border_color(v.kind === kind ? color : t.border).bg(v.kind === kind ? color + "18" : t.background)
           .text_size(11).text_color(v.kind === kind ? t.foreground : t.muted).cursor_pointer().hover(s => s.bg(t.hover))
           .on_click((_e, cx) => setKind(v, kind, cx))
-          .child(label).child(div().text_size(9.5).text_color(t.dim).child(`${v.prefixes[kind]}… · ${key}`))))
+          .child(label).child(div().text_size(9.5).text_color(t.dim).child(`${v.prefixes[kind] ? v.prefixes[kind] + "… · " : ""}${key}`))))
       .when(v.typeTags[v.kind]?.length > 0, el => el.child(div().pl(4).text_size(10).text_color(t.dim)
         .child("adds " + v.typeTags[v.kind].map(x => "#" + x).join(" ")))))
     .child(field("NAME", v.nameInput, null, t))

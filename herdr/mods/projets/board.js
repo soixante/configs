@@ -712,9 +712,9 @@ export function boardCommand(v, command, cx) {
     const id = shared("projets.jump-open");
     if (id) { closeOverlay(id); setShared("projets.jump-open", null); }
     else openOverlay({ mod: "projets", kind: "dialog", width: 640, height: 440, props: { role: "jump", mode: "tag" } });
-  } else if (command === "create" || command === "create-fix") {
+  } else if (command === "create" || command === "create-fix" || command === "create-perso") {
     openOverlay({ mod: "projets", kind: "dialog", width: 560, height: 500,
-      props: { role: "jump", mode: "create", kind: command === "create-fix" ? "fix" : "feature" } });
+      props: { role: "jump", mode: "create", kind: { "create-fix": "fix", "create-perso": "perso" }[command] ?? "feature" } });
   } else if (command === "request") {
     handleRequest(v, cx);
   } else if (command === "panel") {
@@ -756,13 +756,15 @@ function handleRequest(v, cx) {
     // else "dossier_par_defaut", else Herdr's default. No prompt.
     const folder = (await configFolder("dossier_terminaux")) ?? (await configFolder("dossier_par_defaut"));
     // Tags given by the project type: projects/config.json "tags_fix" (default
-    // ["tma"]) and "tags_feature" (default none).
+    // ["tma"]), "tags_perso" (default ["perso"]) and "tags_feature" (default none).
+    const DEFAULT_TAGS = { fix: ["tma"], perso: ["perso"], feature: [] };
     let tags = [];
     try {
       const conf = JSON.parse((await readTextFile(appHome() + "/projects/config.json")) ?? "{}");
-      const list = req.type === "fix" ? (conf.tags_fix ?? ["tma"]) : (conf.tags_feature ?? []);
+      const type = DEFAULT_TAGS[req.type] ? req.type : "feature";
+      const list = conf["tags_" + type] ?? DEFAULT_TAGS[type];
       tags = (Array.isArray(list) ? list : []).map(normalizeTag).filter(Boolean);
-    } catch { tags = req.type === "fix" ? ["tma"] : []; }
+    } catch { tags = DEFAULT_TAGS[req.type] ?? []; }
     run("space.new", { name: req.name, ...(folder ? { folder } : {}), focus: !req.moveTab && !req.attachConversation });
     if (!req.moveTab && !req.attachConversation && !req.branch && !req.notion && !tags.length) return;
     let tries = 0;
